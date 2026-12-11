@@ -6,7 +6,7 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { readFileSync } from "fs";
-import { resolve } from "path";
+import { fileURLToPath } from "url";
 
 let testEnv: RulesTestEnvironment;
 
@@ -20,7 +20,7 @@ beforeAll(async () => {
 
   // Load the firestore.rules file
   const rules = readFileSync(
-    resolve(__dirname, "../../../firestore.rules"),
+    fileURLToPath(new URL("../../../../firestore.rules", import.meta.url)),
     "utf8",
   );
 

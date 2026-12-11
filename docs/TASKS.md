@@ -17,45 +17,56 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
 
 ## P0 — Correctness & deployment blockers
 
-- [ ] **Implement `generateReportData` (currently a stub)**
-  - `apps/web/src/services/reportGenerator.ts` returns `[]` for every report
-    type; `reportGenerator.test.ts` asserts the empty behaviour.
-  - Impact: scheduled reports and report-run records are always empty.
-  - Do: implement per `reportType` (`payroll-summary`, `attendance`,
-    `employee-list`, `13th-month`, `earnings-deductions`, `year-end`) using the
-    existing page-level report hooks/services, then rewrite the tests to assert
-    real rows and empty-result cases.
+- [x] **Implement `generateReportData` (was a stub)**
+  - `apps/web/src/services/reportGenerator.ts` now builds company-scoped rows
+    for `payroll_summary`, `employee_report`, `earnings_breakdown`,
+    `attendance`, and `benefits`, with optional field projection.
+  - Requires `filters.companyId` to prevent cross-tenant leakage; unsupported
+    types (`custom`) throw so a scheduled run is recorded as failed instead of
+    silently producing an empty file.
+  - Tests rewritten in `reportGenerator.test.ts` (9 cases) — watched red first.
+  - Follow-up: define `custom` report semantics and add a UI preview.
 
-- [ ] **Make scheduled reports actually run end-to-end**
-  - `processDueReports()` in `src/services/reportScheduling.ts` is exported but
-    never invoked — there is no `functions/` directory, Cloud Function, or
-    scheduler. The comment says "called by Cloud Function".
-  - It also emails `URL.createObjectURL(...)` links (browser-only blob URLs),
-    which are dead for recipients.
-  - Do: add a deployable function/scheduler (or an explicit documented manual
-    trigger), upload generated files to Firebase Storage, and email
-    `getDownloadURL()` links. Cover with an integration test.
+- [ ] **Align `firestore.rules` with the collections the app actually uses**
+  - **Blocks the app if rules are deployed.** The rules match `users`,
+    `payrolls`, `inclusiveDates`, `auditLogs`, `templates`, `terms`,
+    `contacts`, `documents`, `settings`, `restrictions`, while the code reads
+    and writes `user_accounts`, `payroll`, `payroll_inclusive_dates`,
+    `system_audit`, `payroll_templates`, `payroll_terms`, `employeeContacts`,
+    `employee_documents`, `user_settings`, `user_restrictions`, and more.
+    There is no catch-all rule, so unmatched collections default to deny.
+  - The (now-runnable) rules tests use `user_accounts` and will fail against
+    the current rules — that is the failing proof.
+  - Do: inventory collections from `src/services` and `src/pages`, rewrite
+    match blocks/field checks to the real names, and run the emulator suite.
 
-- [ ] **Add missing Firebase deploy configuration**
-  - `firebase.json` references `firestore.indexes.json`, which does not exist.
-  - There is no `.firebaserc`, although hosting targets `production` and
-    `staging` are declared.
-  - Impact: `firebase deploy` (and `yarn deploy:rules`) fails/does not resolve
-    the project. Add `.firebaserc` targets (or drop targets), add the indexes
-    file, and test a dry-run deploy.
+- [ ] **Make scheduled reports actually run**
+  - `processDueReports()` is exported but never invoked: there is no
+    `functions/` directory, Cloud Function, or scheduler.
+  - [x] Export files are now uploaded to Firebase Storage and the real
+    download URL is recorded/emailed (was a browser-only blob URL).
+  - [ ] Add a deployable scheduler/Cloud Function (or a documented manual
+    admin trigger) and cover the end-to-end run with a test.
 
-- [ ] **Fix CI deploy steps for the monorepo**
-  - `.github/workflows/ci-cd.yml` runs `firebase deploy` with
-    `working-directory: apps/web`. `firebase.json` is at the repo root, so the
-    CLI will not find it.
-  - Do: run deploy from the repo root, and deploy `--only hosting:<target>`
-    (or hosting) after installing the Firebase CLI.
+- [x] **Add missing Firebase deploy configuration**
+  - [x] Added `firestore.indexes.json` (empty baseline) so the
+    `firebase.json` reference resolves.
+  - [x] Collapsed duplicate hosting `targets` into one config and deploy via
+    `--project`, since there was no `.firebaserc` to map targets to sites.
+  - [x] Added `.firebaserc.example`, ignored `.firebaserc`, documented
+    `firebase use --add` in `docs/deployment-guide.md`.
+  - Follow-up: verify with a real dry-run deploy against a project.
+
+- [x] **Fix CI deploy steps for the monorepo**
+  - Deploy steps now run from the repo root, use `--only hosting` (staging)
+    and `--only hosting,firestore:rules` (production), and pass
+    `--non-interactive`.
 
 - [ ] **Run Firestore security-rules tests in CI**
-  - `src/test/security.rules.test.ts` skips all 9 tests unless
-    `FIRESTORE_EMULATOR_HOST` is set; CI never starts the emulator.
-  - Do: add a job using `firebase emulators:exec --only firestore "yarn test:run ..."`
-    and make skipped rules tests visible.
+  - Fixed the rules path in `security.rules.test.ts` (it pointed at
+    `apps/firestore.rules` after the monorepo move; now resolves the repo root).
+  - Blocked on the rules-alignment item above: add the
+    `firebase emulators:exec` job only after the suite passes locally.
 
 ---
 

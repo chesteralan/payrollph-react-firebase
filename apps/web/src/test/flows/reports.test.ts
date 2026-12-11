@@ -128,7 +128,7 @@ describe("Reports Flow — Summary → CSV Export → Verify Totals", () => {
         month: 1,
       });
 
-      // The stub returns an empty array — real implementation would return data
+      // Real implementation returns company-scoped rows (may be empty in the mock)
       expect(Array.isArray(data)).toBe(true);
     });
 

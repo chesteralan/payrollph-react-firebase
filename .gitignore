@@ -43,3 +43,6 @@ coverage/
 test-output.log
 coverage-output.log
 lint.txt
+
+# Firebase project aliases (local/CI specific)
+.firebaserc

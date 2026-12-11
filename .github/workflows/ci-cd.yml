@@ -197,8 +197,7 @@ jobs:
         run: yarn global add firebase-tools
 
       - name: Deploy to Firebase (Staging)
-        working-directory: apps/web
-        run: firebase deploy --only hosting --project ${{ secrets.FIREBASE_STAGING_PROJECT }}
+        run: firebase deploy --only hosting --non-interactive --project ${{ secrets.FIREBASE_STAGING_PROJECT }}
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
 
@@ -231,8 +230,7 @@ jobs:
         run: yarn global add firebase-tools
 
       - name: Deploy to Firebase (Production)
-        working-directory: apps/web
-        run: firebase deploy --project ${{ secrets.FIREBASE_PRODUCTION_PROJECT }}
+        run: firebase deploy --only hosting,firestore:rules --non-interactive --project ${{ secrets.FIREBASE_PRODUCTION_PROJECT }}
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
 

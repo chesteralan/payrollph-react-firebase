@@ -391,6 +391,38 @@ describe("processDueReports", () => {
     expect(sendEmail).toHaveBeenCalled();
   });
 
+  it("uploads the generated file and records its Storage download URL", async () => {
+    const { addDoc: addDocFn } = await import("firebase/firestore");
+    const { uploadBytes, getDownloadURL } = await import("firebase/storage");
+    vi.mocked(getDownloadURL).mockResolvedValue(
+      "https://storage.example/reports/due.xlsx",
+    );
+
+    addMockDocs("scheduled_reports", [
+      baseReport({
+        id: "r1",
+        name: "Due Report",
+        isActive: true,
+        nextRun: new Date("2024-07-14T08:00:00Z"),
+        frequency: "daily",
+        time: "08:00",
+        recipients: ["admin@example.com"],
+        format: "xlsx",
+      }),
+    ]);
+
+    await processDueReports();
+
+    expect(uploadBytes).toHaveBeenCalled();
+    expect(addDocFn).toHaveBeenCalledWith(
+      "report_runs",
+      expect.objectContaining({
+        status: "success",
+        downloadUrl: "https://storage.example/reports/due.xlsx",
+      }),
+    );
+  });
+
   it("should skip inactive reports (verify where clause is applied)", async () => {
     const { where } = await import("firebase/firestore");
 

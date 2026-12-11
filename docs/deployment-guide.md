@@ -80,10 +80,10 @@ firebase deploy --only firestore:indexes
 
 ## Development
 
-Run the local development server:
+Run the local development server from the repository root:
 
 ```bash
-npm run dev
+yarn dev
 ```
 
 The app will be available at `http://localhost:5173`.
@@ -91,37 +91,49 @@ The app will be available at `http://localhost:5173`.
 ## Building for Production
 
 ```bash
-npm run build
+yarn build
 ```
 
-This runs TypeScript type checking and builds the production bundle to `dist/`.
+This builds the app to `apps/web/dist/`.
+
+## Firebase project selection
+
+This repository does not commit `.firebaserc` (project ids are environment
+specific). Copy the example and set your ids, or let the Firebase CLI create it:
+
+```bash
+cp .firebaserc.example .firebaserc
+# or
+firebase use --add
+```
 
 ## Deployment
+
+All deploy commands run from the **repository root** so the CLI can read
+`firebase.json`.
 
 ### Deploy Hosting Only
 
 ```bash
-npm run deploy
+yarn deploy
 ```
 
 ### Deploy Everything
 
 ```bash
-npm run deploy:all
+yarn deploy:all
 ```
 
 ### Deploy to Staging
 
-The staging deployment uses `firebase.json` hosting configuration with the `staging` target:
-
 ```bash
-firebase deploy --only hosting:staging
+firebase deploy --only hosting --project <staging-project-id>
 ```
 
 ### Deploy to Production
 
 ```bash
-firebase deploy --only hosting:production
+firebase deploy --only hosting,firestore:rules --project <production-project-id>
 ```
 
 ## CI/CD Pipeline

@@ -13,6 +13,8 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { storage } from "../config/firebase";
 
 import { sendEmail } from "./email";
 import { generateReportData } from "./reportGenerator";
@@ -211,9 +213,17 @@ export const processDueReports = async (): Promise<void> => {
       // Export to format
       let downloadUrl = "";
       if (report.format === "xlsx") {
-        downloadUrl = await exportToXlsx(reportData, report.name);
+        downloadUrl = await uploadReportFile(
+          await buildXlsxBlob(reportData),
+          report.name,
+          "xlsx",
+        );
       } else if (report.format === "csv") {
-        downloadUrl = await exportToCsv(reportData, report.name);
+        downloadUrl = await uploadReportFile(
+          await buildCsvBlob(reportData),
+          report.name,
+          "csv",
+        );
       }
 
       // Notify recipients
@@ -272,10 +282,10 @@ export const processDueReports = async (): Promise<void> => {
   }
 };
 
-const exportToXlsx = async (
-  data: unknown[],
-  _name: string,
-): Promise<string> => {
+const XLSX_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const buildXlsxBlob = async (data: unknown[]): Promise<Blob> => {
   const ExcelJS = (await import("exceljs")).default;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Report");
@@ -295,14 +305,10 @@ const exportToXlsx = async (
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
-  const url = URL.createObjectURL(blob);
-  return url;
+  return new Blob([buffer], { type: XLSX_CONTENT_TYPE });
 };
 
-const exportToCsv = async (data: unknown[], _name: string): Promise<string> => {
+const buildCsvBlob = async (data: unknown[]): Promise<Blob> => {
   const ExcelJS = (await import("exceljs")).default;
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Report");
@@ -317,9 +323,31 @@ const exportToCsv = async (data: unknown[], _name: string): Promise<string> => {
   }
 
   const buffer = await workbook.csv.writeBuffer();
-  const blob = new Blob([buffer], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  return url;
+  return new Blob([buffer], { type: "text/csv" });
+};
+
+const uploadReportFile = async (
+  blob: Blob,
+  name: string,
+  extension: "xlsx" | "csv",
+): Promise<string> => {
+  const safeName = name.replace(/[^a-z0-9._-]+/gi, "_") || "report";
+  const storageRef = ref(storage, `reports/${Date.now()}-${safeName}.${extension}`);
+  await uploadBytes(storageRef, blob);
+  return getDownloadURL(storageRef);
+};
+
+const exportToXlsx = async (
+  data: unknown[],
+  _name: string,
+): Promise<string> => {
+  const blob = await buildXlsxBlob(data);
+  return URL.createObjectURL(blob);
+};
+
+const exportToCsv = async (data: unknown[], _name: string): Promise<string> => {
+  const blob = await buildCsvBlob(data);
+  return URL.createObjectURL(blob);
 };
 
 export default {
