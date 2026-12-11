@@ -3,373 +3,405 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+    // Collections in this app are scoped by companyId and RBAC permissions are
+    // carried in Firebase custom claims:
+    //   companyIds:   ["companyId", ...]
+    //   restrictions: { department: { section: { view/add/edit/delete: bool } } }
+    // Claims are provisioned by the account-management flow; a missing claim
+    // fails closed (permission denied).
+
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    function getCurrentUserId() {
+    function currentUserId() {
       return request.auth.uid;
     }
 
-    function isUserActive(userId) {
-      return exists(/databases/$(database)/documents/users/$(userId))
-        && get(/databases/$(database)/documents/users/$(userId)).data.isActive == true;
-    }
-
-    function getUserCompanies(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data.companyIds;
-    }
-
-    function hasCompanyAccess(userId, companyId) {
-      return companyId in getUserCompanies(userId);
-    }
-
-    function getUserRestrictions(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data.restrictions;
-    }
-
-    function hasPermission(userId, department, section, action) {
-      let restrictions = getUserRestrictions(userId);
-      return restrictions[department][section][action] == true;
-    }
-
     function isOwner(userId) {
-      return request.auth.uid == userId;
+      return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // Validate timestamp fields
-    function isValidTimestamp(value) {
-      return value is timestamp;
+    // A user without a profile document is treated as active (bootstrap /
+    // legacy accounts); an explicit isActive: false disables access.
+    function isUserActive() {
+      return !exists(/databases/$(database)/documents/user_accounts/$(currentUserId()))
+        || get(/databases/$(database)/documents/user_accounts/$(currentUserId())).data.get('isActive', true) == true;
     }
 
-    function hasValidTimestamps() {
-      return isValidTimestamp(request.resource.data.createdAt)
-        && isValidTimestamp(request.resource.data.updatedAt);
+    // Company ids and restrictions are normally provisioned as custom claims.
+    // Fall back to the user_accounts document for legacy/seeded accounts so a
+    // deployment is not locked out before claims are synced.
+    function userCompanyIds() {
+      return request.auth.token.get('companyIds', null) != null
+        ? request.auth.token.companyIds
+        : (exists(/databases/$(database)/documents/user_accounts/$(currentUserId()))
+          ? get(/databases/$(database)/documents/user_accounts/$(currentUserId())).data.get('companyIds', [])
+          : []);
     }
 
-    // USERS collection
-    match /users/{userId} {
-      allow read: if isAuthenticated() && isUserActive(getCurrentUserId());
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'system', 'users', 'edit');
-      allow create: if isAuthenticated()
-        && hasPermission(getCurrentUserId(), 'system', 'users', 'add');
-
-      // User restrictions subcollection
-      match /restrictions/{restrictionId} {
-        allow read: if isAuthenticated() && isUserActive(getCurrentUserId());
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'system', 'users', 'edit');
-      }
-
-      // User companies subcollection
-      match /companies/{companyId} {
-        allow read: if isAuthenticated() && isUserActive(getCurrentUserId());
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'system', 'users', 'edit');
-      }
-
-      // User settings subcollection
-      match /settings/{settingsId} {
-        allow read: if isAuthenticated() && (isOwner(userId) || hasPermission(getCurrentUserId(), 'system', 'users', 'view'));
-        allow write: if isAuthenticated() && isOwner(userId);
-      }
+    function userRestrictions() {
+      return request.auth.token.get('restrictions', null) != null
+        ? request.auth.token.restrictions
+        : (exists(/databases/$(database)/documents/user_accounts/$(currentUserId()))
+          ? get(/databases/$(database)/documents/user_accounts/$(currentUserId())).data.get('restrictions', {})
+          : {});
     }
 
-    // COMPANIES collection
+    function hasCompanyAccess(companyId) {
+      return companyId in userCompanyIds();
+    }
+
+    function hasPermission(department, section, action) {
+      return userRestrictions()[department][section][action] == true;
+    }
+
+    // True when the user is authenticated, active, has the permission, and
+    // (when the document has a companyId) belongs to that company.
+    function can(companyId, department, section, action) {
+      return isAuthenticated()
+        && isUserActive()
+        && hasPermission(department, section, action)
+        && (companyId == null || hasCompanyAccess(companyId));
+    }
+
+    function canRead(companyId, department, section) {
+      return can(companyId, department, section, 'view');
+    }
+
+    function canAdd(companyId, department, section) {
+      return can(companyId, department, section, 'add');
+    }
+
+    function canEdit(companyId, department, section) {
+      return can(companyId, department, section, 'edit');
+    }
+
+    function canDelete(companyId, department, section) {
+      return can(companyId, department, section, 'delete');
+    }
+
+    // ---------------------------------------------------------------------
+    // Users & access management
+    // ---------------------------------------------------------------------
+    match /user_accounts/{userId} {
+      allow read: if isOwner(userId)
+        || canRead(null, 'system', 'users');
+      allow create: if canAdd(null, 'system', 'users');
+      allow update: if isOwner(userId)
+        || canEdit(null, 'system', 'users');
+      allow delete: if canDelete(null, 'system', 'users');
+    }
+
+    match /user_restrictions/{restrictionId} {
+      allow read: if isOwner(resource.data.userId)
+        || canRead(null, 'system', 'users');
+      allow write: if canEdit(null, 'system', 'users');
+    }
+
+    match /user_accounts_restrictions/{restrictionId} {
+      allow read: if isOwner(resource.data.userId)
+        || canRead(null, 'system', 'users');
+      allow write: if canEdit(null, 'system', 'users');
+    }
+
+    match /user_companies/{companyId} {
+      allow read: if isOwner(resource.data.userId)
+        || canRead(null, 'system', 'users');
+      allow write: if canEdit(null, 'system', 'users');
+    }
+
+    match /user_settings/{settingsId} {
+      allow read: if isOwner(resource.data.userId)
+        || canRead(null, 'system', 'users');
+      allow write: if isOwner(resource.data.userId)
+        || canEdit(null, 'system', 'users');
+    }
+
+    match /ip_restrictions/{restrictionId} {
+      allow read: if canRead(null, 'system', 'users');
+      allow write: if canEdit(null, 'system', 'users');
+    }
+
+    match /ip_access_logs/{logId} {
+      allow read: if canRead(null, 'system', 'users');
+      allow create: if isAuthenticated();
+      allow update, delete: if canEdit(null, 'system', 'users');
+    }
+
+    // ---------------------------------------------------------------------
+    // Companies
+    // ---------------------------------------------------------------------
     match /companies/{companyId} {
       allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), companyId);
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'system', 'companies', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'system', 'companies', 'add');
-
-      // Company periods subcollection
-      match /periods/{periodId} {
-        allow read: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasCompanyAccess(getCurrentUserId(), companyId);
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'system', 'companies', 'edit');
-      }
-
-      // Company options subcollection
-      match /options/{optionsId} {
-        allow read: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasCompanyAccess(getCurrentUserId(), companyId);
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'system', 'companies', 'edit');
-      }
+        && isUserActive()
+        && hasCompanyAccess(companyId);
+      allow create: if canAdd(null, 'system', 'companies');
+      allow update, delete: if canEdit(null, 'system', 'companies');
     }
 
-    // EMPLOYEES collection
+    // ---------------------------------------------------------------------
+    // Employees & master lists
+    // ---------------------------------------------------------------------
     match /employees/{employeeId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'employees', 'employees', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'employees', 'employees', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'employees', 'employees', 'add');
-
-      // Employee contacts subcollection
-      match /contacts/{contactId} {
-        allow read: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasCompanyAccess(getCurrentUserId(), get(/databases/$(database)/documents/employees/$(employeeId)).data.companyId)
-          && hasPermission(getCurrentUserId(), 'employees', 'employees', 'view');
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'employees', 'employees', 'edit');
-      }
-
-      // Employee documents subcollection
-      match /documents/{documentId} {
-        allow read: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasCompanyAccess(getCurrentUserId(), get(/databases/$(database)/documents/employees/$(employeeId)).data.companyId)
-          && hasPermission(getCurrentUserId(), 'employees', 'employees', 'view');
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'employees', 'employees', 'edit');
-      }
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow create: if canAdd(request.resource.data.companyId, 'employees', 'employees');
+      allow update, delete: if canEdit(resource.data.companyId, 'employees', 'employees');
     }
 
-    // NAMES collection
+    // Employee detail records are flat collections in this app.
+    match /employeeContacts/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /employee_contacts/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /employeeProfiles/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /employee_profiles/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /employeeSalaries/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /employee_salaries/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /salaries/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /employee_documents/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /employee_areas/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'areas');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'areas');
+    }
+    match /employees_areas/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'areas');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'areas');
+    }
+    match /employee_groups/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'groups');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'groups');
+    }
+    match /employees_groups/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'groups');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'groups');
+    }
+    match /employee_positions/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'positions');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'positions');
+    }
+    match /employees_positions/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'positions');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'positions');
+    }
+    match /employee_statuses/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+    match /statuses/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'employees');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'employees');
+    }
+
     match /names/{nameId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'names', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'names', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'names', 'add');
+      allow read: if canRead(resource.data.companyId, 'lists', 'names');
+      allow create: if canAdd(request.resource.data.companyId, 'lists', 'names');
+      allow update, delete: if canEdit(resource.data.companyId, 'lists', 'names');
     }
 
-    // GROUPS collection
     match /groups/{groupId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'groups', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'groups', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'groups', 'add');
+      allow read: if canRead(resource.data.companyId, 'employees', 'groups');
+      allow create: if canAdd(request.resource.data.companyId, 'employees', 'groups');
+      allow update, delete: if canEdit(resource.data.companyId, 'employees', 'groups');
     }
 
-    // POSITIONS collection
     match /positions/{positionId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'positions', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'positions', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'positions', 'add');
+      allow read: if canRead(resource.data.companyId, 'employees', 'positions');
+      allow create: if canAdd(request.resource.data.companyId, 'employees', 'positions');
+      allow update, delete: if canEdit(resource.data.companyId, 'employees', 'positions');
     }
 
-    // AREAS collection
     match /areas/{areaId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'areas', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'areas', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'employees', 'areas', 'add');
+      allow read: if canRead(resource.data.companyId, 'employees', 'areas');
+      allow create: if canAdd(request.resource.data.companyId, 'employees', 'areas');
+      allow update, delete: if canEdit(request.resource.data.companyId, 'employees', 'areas');
     }
 
-    // EARNINGS collection
     match /earnings/{earningId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'earnings', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'earnings', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'earnings', 'add');
+      allow read: if canRead(resource.data.companyId, 'lists', 'earnings');
+      allow create: if canAdd(request.resource.data.companyId, 'lists', 'earnings');
+      allow update, delete: if canEdit(resource.data.companyId, 'lists', 'earnings');
     }
 
-    // DEDUCTIONS collection
     match /deductions/{deductionId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'deductions', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'deductions', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'deductions', 'add');
+      allow read: if canRead(resource.data.companyId, 'lists', 'deductions');
+      allow create: if canAdd(request.resource.data.companyId, 'lists', 'deductions');
+      allow update, delete: if canEdit(resource.data.companyId, 'lists', 'deductions');
     }
 
-    // BENEFITS collection
     match /benefits/{benefitId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'benefits', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'benefits', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'lists', 'benefits', 'add');
+      allow read: if canRead(resource.data.companyId, 'lists', 'benefits');
+      allow create: if canAdd(request.resource.data.companyId, 'lists', 'benefits');
+      allow update, delete: if canEdit(resource.data.companyId, 'lists', 'benefits');
     }
 
-    // PAYROLLS collection
+    // ---------------------------------------------------------------------
+    // Payroll
+    // ---------------------------------------------------------------------
+    match /payroll/{payrollId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow create: if canAdd(request.resource.data.companyId, 'payroll', 'payroll');
+      // Only draft payrolls may be edited or deleted.
+      allow update, delete: if canEdit(resource.data.companyId, 'payroll', 'payroll')
+        && resource.data.status == 'draft';
+    }
+
+    // Legacy collection name kept for older data/seeds.
     match /payrolls/{payrollId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'edit')
-        && request.resource.data.status == 'draft';
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'add');
-
-      // Payroll employees subcollection
-      match /employees/{employeeId} {
-        allow read: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasCompanyAccess(getCurrentUserId(), get(/databases/$(database)/documents/payrolls/$(payrollId)).data.companyId)
-          && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'view');
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'edit')
-          && get(/databases/$(database)/documents/payrolls/$(payrollId)).data.status == 'draft';
-      }
-
-      // Payroll inclusive dates subcollection
-      match /inclusiveDates/{dateId} {
-        allow read: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasCompanyAccess(getCurrentUserId(), get(/databases/$(database)/documents/payrolls/$(payrollId)).data.companyId)
-          && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'view');
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'edit')
-          && get(/databases/$(database)/documents/payrolls/$(payrollId)).data.status == 'draft';
-      }
-
-      // Payroll groups subcollection
-      match /groups/{groupId} {
-        allow read: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasCompanyAccess(getCurrentUserId(), get(/databases/$(database)/documents/payrolls/$(payrollId)).data.companyId)
-          && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'view');
-        allow write: if isAuthenticated()
-          && isUserActive(getCurrentUserId())
-          && hasPermission(getCurrentUserId(), 'payroll', 'payroll', 'edit')
-          && get(/databases/$(database)/documents/payrolls/$(payrollId)).data.status == 'draft';
-      }
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow create: if canAdd(request.resource.data.companyId, 'payroll', 'payroll');
+      allow update, delete: if canEdit(resource.data.companyId, 'payroll', 'payroll')
+        && resource.data.status == 'draft';
     }
 
-    // TEMPLATES collection
-    match /templates/{templateId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'payroll', 'templates', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'payroll', 'templates', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'payroll', 'templates', 'add');
+    match /payroll_employees/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_employee_earnings/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_employee_deductions/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_employee_benefits/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_employees_earnings/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_employees_deductions/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_employees_benefits/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_groups/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_inclusive_dates/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_templates/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'templates');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'templates');
+    }
+    match /payroll_terms/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /payroll_salaries/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'payroll');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'payroll');
+    }
+    match /print_formats/{docId} {
+      allow read: if canRead(resource.data.companyId, 'payroll', 'templates');
+      allow write: if canEdit(request.resource.data.companyId, 'payroll', 'templates');
     }
 
-    // PRINT FORMATS collection
-    match /printFormats/{formatId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && (resource.data.companyId == null || hasCompanyAccess(getCurrentUserId(), resource.data.companyId));
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'payroll', 'templates', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'payroll', 'templates', 'add');
+    match /scheduled_reports/{docId} {
+      allow read: if canRead(resource.data.companyId, 'reports', 'reports');
+      allow create: if canAdd(request.resource.data.companyId, 'reports', 'reports');
+      allow update, delete: if canEdit(resource.data.companyId, 'reports', 'reports');
     }
 
-    // CALENDAR collection (system)
-    match /calendar/{yearId} {
-      allow read: if isAuthenticated() && isUserActive(getCurrentUserId());
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'system', 'calendar', 'edit');
+    match /report_runs/{docId} {
+      allow read: if canRead(resource.data.companyId, 'reports', 'reports');
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
     }
 
-    // TERMS collection
-    match /terms/{termId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), resource.data.companyId);
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'system', 'terms', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'system', 'terms', 'add');
+    // ---------------------------------------------------------------------
+    // Time & attendance
+    // ---------------------------------------------------------------------
+    match /dtr/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'calendar');
+      allow create: if canAdd(request.resource.data.companyId, 'employees', 'calendar');
+      allow update, delete: if canEdit(resource.data.companyId, 'employees', 'calendar');
+    }
+    match /dtr_entries/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'calendar');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'calendar');
+    }
+    match /leave_applications/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'calendar');
+      allow create: if canAdd(request.resource.data.companyId, 'employees', 'calendar');
+      allow update, delete: if canEdit(resource.data.companyId, 'employees', 'calendar');
+    }
+    match /leave_balances/{docId} {
+      allow read: if canRead(resource.data.companyId, 'employees', 'calendar');
+      allow write: if canEdit(request.resource.data.companyId, 'employees', 'calendar');
     }
 
-    // AUDIT LOGS collection
-    match /auditLogs/{logId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasPermission(getCurrentUserId(), 'system', 'audit', 'view');
-      allow create: if isAuthenticated() && isUserActive(getCurrentUserId());
-      allow write: if false; // No updates or deletes allowed
+    match /calendar/{eventId} {
+      allow read: if isAuthenticated() && isUserActive();
+      allow write: if canEdit(request.resource.data.companyId, 'system', 'calendar')
+        || canEdit(request.resource.data.companyId, 'employees', 'calendar');
     }
 
-    // DTR (Daily Time Record) collection
-    match /dtr/{dtrId} {
-      allow read: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'employees', 'calendar', 'view');
-      allow write: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'employees', 'calendar', 'edit');
-      allow create: if isAuthenticated()
-        && isUserActive(getCurrentUserId())
-        && hasCompanyAccess(getCurrentUserId(), request.resource.data.companyId)
-        && hasPermission(getCurrentUserId(), 'employees', 'calendar', 'add');
+    // ---------------------------------------------------------------------
+    // Audit, backups, notifications
+    // ---------------------------------------------------------------------
+    match /system_audit/{logId} {
+      allow read: if canRead(null, 'system', 'audit');
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
+    match /backups/{backupId} {
+      allow read, write: if canEdit(null, 'system', 'database');
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.recipientId)
+        || isOwner(resource.data.senderId)
+        || canRead(null, 'system', 'users');
+      allow create: if isAuthenticated();
+      allow update, delete: if isOwner(resource.data.recipientId)
+        || canEdit(null, 'system', 'users');
+    }
+
+    match /approval_works/{workId} {
+      allow read: if isAuthenticated() && isUserActive();
+      allow create: if isAuthenticated() && isUserActive();
+      allow update, delete: if isAuthenticated() && isUserActive();
+    }
+
+    match /_health_check/{docId} {
+      allow read, write: if isAuthenticated() && isUserActive();
     }
   }
 }

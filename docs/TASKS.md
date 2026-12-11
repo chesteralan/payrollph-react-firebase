@@ -27,34 +27,43 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
   - Tests rewritten in `reportGenerator.test.ts` (9 cases) — watched red first.
   - Follow-up: define `custom` report semantics and add a UI preview.
 
-- [ ] **Align `firestore.rules` with the collections the app actually uses**
-  - **Blocks the app if rules are deployed.** The rules match `users`,
-    `payrolls`, `inclusiveDates`, `auditLogs`, `templates`, `terms`,
-    `contacts`, `documents`, `settings`, `restrictions`, while the code reads
-    and writes `user_accounts`, `payroll`, `payroll_inclusive_dates`,
-    `system_audit`, `payroll_templates`, `payroll_terms`, `employeeContacts`,
-    `employee_documents`, `user_settings`, `user_restrictions`, and more.
-    There is no catch-all rule, so unmatched collections default to deny.
-  - The (now-runnable) rules tests use `user_accounts` and will fail against
-    the current rules — that is the failing proof.
-  - Do: inventory collections from `src/services` and `src/pages`, rewrite
-    match blocks/field checks to the real names, and run the emulator suite.
+- [x] **Align `firestore.rules` with the collections the app actually uses**
+  - Rewrote the rules against the real collection names (`user_accounts`,
+    `payroll`, `payroll_inclusive_dates`, `system_audit`, `payroll_templates`,
+    `payroll_terms`, `employee*`, `user_settings`, `user_restrictions`,
+    `scheduled_reports`, `report_runs`, `dtr_entries`, etc.).
+  - Company scoping and RBAC now read custom claims
+    (`companyIds`, `restrictions`) with a fallback to the `user_accounts`
+    document; missing claims fail closed.
+  - Payroll edits/deletes are restricted to draft documents based on the
+    existing resource (not the incoming payload).
+  - Rules tests run against the emulator: **14 passed** (added payroll,
+    settings, and claim-fallback cases).
+
+- [ ] **Provision RBAC/company claims for users**
+  - The app never sets custom claims, and `UsersPage` creates `user_accounts`
+    docs without `companyIds`/`restrictions`, so after deploying the new rules
+    most users are denied until claims exist.
+  - Do: add an admin/Cloud Function that sets `companyIds` and `restrictions`
+    claims when a user or their assignments change, backfill existing users,
+    and document the rollout. Until then, the `user_accounts` fallback fields
+    must be written alongside user creation.
 
 - [ ] **Make scheduled reports actually run**
   - `processDueReports()` is exported but never invoked: there is no
     `functions/` directory, Cloud Function, or scheduler.
   - [x] Export files are now uploaded to Firebase Storage and the real
-    download URL is recorded/emailed (was a browser-only blob URL).
+        download URL is recorded/emailed (was a browser-only blob URL).
   - [ ] Add a deployable scheduler/Cloud Function (or a documented manual
-    admin trigger) and cover the end-to-end run with a test.
+        admin trigger) and cover the end-to-end run with a test.
 
 - [x] **Add missing Firebase deploy configuration**
   - [x] Added `firestore.indexes.json` (empty baseline) so the
-    `firebase.json` reference resolves.
+        `firebase.json` reference resolves.
   - [x] Collapsed duplicate hosting `targets` into one config and deploy via
-    `--project`, since there was no `.firebaserc` to map targets to sites.
+        `--project`, since there was no `.firebaserc` to map targets to sites.
   - [x] Added `.firebaserc.example`, ignored `.firebaserc`, documented
-    `firebase use --add` in `docs/deployment-guide.md`.
+        `firebase use --add` in `docs/deployment-guide.md`.
   - Follow-up: verify with a real dry-run deploy against a project.
 
 - [x] **Fix CI deploy steps for the monorepo**
@@ -62,15 +71,22 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
     and `--only hosting,firestore:rules` (production), and pass
     `--non-interactive`.
 
-- [ ] **Run Firestore security-rules tests in CI**
-  - Fixed the rules path in `security.rules.test.ts` (it pointed at
-    `apps/firestore.rules` after the monorepo move; now resolves the repo root).
-  - Blocked on the rules-alignment item above: add the
-    `firebase emulators:exec` job only after the suite passes locally.
+- [x] **Run Firestore security-rules tests in CI**
+  - Fixed the rules path for the monorepo layout and verified 14/14 locally
+    with `firebase emulators:exec` (JDK 21).
+  - Added a `firestore-rules` CI job that installs JDK 21 and runs the
+    emulator suite.
 
 ---
 
 ## P1 — High impact
+
+- [ ] **Fix the seed script's collection/schema drift**
+  - `apps/web/src/scripts/seed.ts` writes `payrolls` (app reads `payroll`),
+    embeds employee names on `employees` (app reads the `names` collection),
+    and writes a `permissions` shape that the new rules do not read.
+  - Do: align it with the live schema and use it to generate emulator fixtures
+    for E2E and rules tests.
 
 - [ ] **Split `EmployeesPage.tsx` (820 lines)**
   - `apps/web/src/pages/employees/EmployeesPage/EmployeesPage.tsx` is the

@@ -5,8 +5,8 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { readFileSync } from "fs";
-import { fileURLToPath } from "url";
+import { existsSync, readFileSync } from "fs";
+import { resolve } from "path";
 
 let testEnv: RulesTestEnvironment;
 
@@ -18,11 +18,17 @@ beforeAll(async () => {
     return;
   }
 
-  // Load the firestore.rules file
-  const rules = readFileSync(
-    fileURLToPath(new URL("../../../../firestore.rules", import.meta.url)),
-    "utf8",
-  );
+  // Load the firestore.rules file (repo root, or one level up when run from apps/web)
+  const findRulesFile = (): string => {
+    let dir = process.cwd();
+    for (let i = 0; i < 4; i++) {
+      const candidate = resolve(dir, "firestore.rules");
+      if (existsSync(candidate)) return candidate;
+      dir = resolve(dir, "..");
+    }
+    throw new Error("firestore.rules not found from " + process.cwd());
+  };
+  const rules = readFileSync(findRulesFile(), "utf8");
 
   // Initialize test environment with the rules
   testEnv = await initializeTestEnvironment({
@@ -174,6 +180,107 @@ describeIfFirestoreEmulator("Firestore Security Rules", () => {
       });
 
       const doc = user.firestore().collection("employees").doc("emp1");
+      await expect(doc.get()).rejects.toThrow();
+    });
+  });
+
+  describe("Payroll Collection", () => {
+    it("allows reading payroll for the user's company", async () => {
+      const user = testEnv.authenticatedContext("user1", {
+        email: "test@example.com",
+        companyIds: ["company1"],
+        restrictions: { payroll: { payroll: { view: true } } },
+      });
+
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection("payroll").doc("pay1").set({
+          companyId: "company1",
+          name: "June payroll",
+          status: "draft",
+        });
+      });
+
+      const doc = user.firestore().collection("payroll").doc("pay1");
+      await expect(doc.get()).resolves.toBeDefined();
+    });
+
+    it("denies reading payroll for another company", async () => {
+      const user = testEnv.authenticatedContext("user1", {
+        email: "test@example.com",
+        companyIds: ["company2"],
+        restrictions: { payroll: { payroll: { view: true } } },
+      });
+
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection("payroll").doc("pay1").set({
+          companyId: "company1",
+          name: "June payroll",
+          status: "draft",
+        });
+      });
+
+      const doc = user.firestore().collection("payroll").doc("pay1");
+      await expect(doc.get()).rejects.toThrow();
+    });
+
+    it("falls back to user_accounts claims when no custom claims exist", async () => {
+      const user = testEnv.authenticatedContext("legacy-user", {
+        email: "legacy@example.com",
+      });
+
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context
+          .firestore()
+          .collection("user_accounts")
+          .doc("legacy-user")
+          .set({
+            email: "legacy@example.com",
+            isActive: true,
+            companyIds: ["company1"],
+            restrictions: { payroll: { payroll: { view: true } } },
+          });
+        await context.firestore().collection("payroll").doc("pay1").set({
+          companyId: "company1",
+          name: "June payroll",
+          status: "draft",
+        });
+      });
+
+      const doc = user.firestore().collection("payroll").doc("pay1");
+      await expect(doc.get()).resolves.toBeDefined();
+    });
+  });
+
+  describe("User Settings Collection", () => {
+    it("allows reading own settings", async () => {
+      const user = testEnv.authenticatedContext("user1", {
+        email: "test@example.com",
+      });
+
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection("user_settings").doc("s1").set({
+          userId: "user1",
+          theme: "light",
+        });
+      });
+
+      const doc = user.firestore().collection("user_settings").doc("s1");
+      await expect(doc.get()).resolves.toBeDefined();
+    });
+
+    it("denies reading another user's settings", async () => {
+      const user = testEnv.authenticatedContext("user1", {
+        email: "test@example.com",
+      });
+
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        await context.firestore().collection("user_settings").doc("s2").set({
+          userId: "user2",
+          theme: "dark",
+        });
+      });
+
+      const doc = user.firestore().collection("user_settings").doc("s2");
       await expect(doc.get()).rejects.toThrow();
     });
   });
