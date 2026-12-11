@@ -158,9 +158,11 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
     `BenefitsUtilizationReportPage.tsx` 556 → 293
     (`useBenefitsUtilizationReport`), `PayrollSummaryPage.tsx` 545 → 314
     (`usePayrollSummaryReport`).
-  - Remaining: `usePayrollDetail.ts` (801), `useDTRPage.ts` (637),
-    `UsersPage.tsx` (561). Extract query/formatting helpers and presentational
-    sections; target <400 lines each.
+  - Done: `UsersPage.tsx` 561 → 165 (`useUsersPage`,
+    `useUserCsvImport`).
+  - Remaining: `usePayrollDetail.ts` (801), `useDTRPage.ts` (637). Extract
+    query/formatting helpers and presentational sections; target <400 lines
+    each.
 
 - [x] **Fix ineffective test mocks**
   - Removed the inert `vi.mock("xlsx", ...)` blocks from the three tests; the
