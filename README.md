@@ -48,6 +48,8 @@ payrollph-react-firebase/
 │   ├── user-guide.md
 │   └── ...
 ├── functions/                  # Cloud Functions (claims sync, scheduled reports)
+├── packages/
+│   └── report-core/            # Shared report row shaping (web + functions)
 ├── firebase.json               # Firebase hosting/functions configuration
 ├── firestore.rules             # Firestore security rules
 └── turbo.json                  # Turborepo pipeline config

@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
 
 // Security headers for development server
 const securityHeaders = {
@@ -33,6 +34,9 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": "/src",
+      "@payroll/report-core": fileURLToPath(
+        new URL("../../packages/report-core/src/index.ts", import.meta.url),
+      ),
     },
   },
   build: {

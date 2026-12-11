@@ -3,7 +3,8 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "functions"
+    "functions",
+    "packages/*"
   ],
   "scripts": {
     "dev": "turbo dev",

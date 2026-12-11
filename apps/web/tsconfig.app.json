@@ -21,7 +21,8 @@
     "ignoreDeprecations": "6.0",
     "baseUrl": "./",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@payroll/report-core": ["../../packages/report-core/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],

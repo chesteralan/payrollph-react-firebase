@@ -2,8 +2,22 @@
 // Builds tabular report data for scheduled reports and exports.
 
 import { collection, getDocs, query, where } from "firebase/firestore";
+import {
+  buildAttendanceRows,
+  buildEmployeeReportRows,
+  buildPayrollSummaryRows,
+  filterCompanyPayrolls,
+  getCompanyEmployeeIds,
+  inChunks,
+  mapBenefitRows,
+  mapEarningRows,
+  projectFields,
+  type ReportFilters,
+  type ReportRow,
+} from "@payroll/report-core";
 import { db } from "../config/firebase";
-import type { Employee, Payroll, PayrollEmployee } from "../types";
+
+export type { ReportFilters, ReportRow };
 
 /**
  * Report types supported by the scheduler (see `ScheduledReport.reportType`).
@@ -17,31 +31,9 @@ export type ReportType =
   | "benefits"
   | "custom";
 
-export interface ReportFilters {
-  companyId?: string;
-  year?: number;
-  month?: number;
-  from?: string;
-  to?: string;
-  employeeIds?: string[];
-  [key: string]: unknown;
-}
-
-export type ReportRow = Record<string, unknown>;
-
-const IN_QUERY_LIMIT = 30;
-
 const getDocsFor = async (collectionName: string): Promise<ReportRow[]> => {
   const snap = await getDocs(collection(db, collectionName));
   return snap.docs.map((d) => ({ ...(d.data() as ReportRow), id: d.id }));
-};
-
-const inChunks = <T>(values: T[], size = IN_QUERY_LIMIT): T[][] => {
-  const chunks: T[][] = [];
-  for (let i = 0; i < values.length; i += size) {
-    chunks.push(values.slice(i, i + size));
-  }
-  return chunks;
 };
 
 const fetchByIn = async (
@@ -71,36 +63,11 @@ const requireCompanyId = (filters: ReportFilters): string => {
   return filters.companyId;
 };
 
-const matchesDateRange = (
-  value: unknown,
-  filters: ReportFilters,
-): boolean => {
-  if (!filters.from && !filters.to) return true;
-  if (typeof value !== "string") return true;
-  if (filters.from && value < filters.from) return false;
-  if (filters.to && value > filters.to) return false;
-  return true;
-};
-
-const composeName = (name?: ReportRow): string => {
-  if (!name) return "";
-  return [name.firstName, name.middleName, name.lastName, name.suffix]
-    .filter((part): part is string => typeof part === "string" && part !== "")
-    .join(" ");
-};
-
 const getCompanyPayrolls = async (
   companyId: string,
   filters: ReportFilters,
-): Promise<Payroll[]> => {
-  const payrolls = (await getDocsFor("payroll")) as unknown as Payroll[];
-  return payrolls.filter(
-    (payroll) =>
-      payroll.companyId === companyId &&
-      (filters.year === undefined || payroll.year === filters.year) &&
-      (filters.month === undefined || payroll.month === filters.month),
-  );
-};
+): Promise<ReportRow[]> =>
+  filterCompanyPayrolls(await getDocsFor("payroll"), companyId, filters);
 
 const buildPayrollSummary = async (
   filters: ReportFilters,
@@ -109,40 +76,12 @@ const buildPayrollSummary = async (
   const payrolls = await getCompanyPayrolls(companyId, filters);
   if (payrolls.length === 0) return [];
 
-  const employees = (await fetchByIn(
+  const employees = await fetchByIn(
     "payroll_employees",
     "payrollId",
-    payrolls.map((p) => p.id),
-  )) as unknown as PayrollEmployee[];
-
-  const totals = new Map<
-    string,
-    { count: number; gross: number; net: number }
-  >();
-  for (const employee of employees) {
-    const current = totals.get(employee.payrollId) ?? {
-      count: 0,
-      gross: 0,
-      net: 0,
-    };
-    current.count += 1;
-    current.gross += Number(employee.grossPay) || 0;
-    current.net += Number(employee.netPay) || 0;
-    totals.set(employee.payrollId, current);
-  }
-
-  return payrolls.map((payroll) => {
-    const total = totals.get(payroll.id) ?? { count: 0, gross: 0, net: 0 };
-    return {
-      payrollId: payroll.id,
-      name: payroll.name,
-      period: `${payroll.month}/${payroll.year}`,
-      status: payroll.status,
-      employeeCount: total.count,
-      totalGrossPay: total.gross,
-      totalNetPay: total.net,
-    };
-  });
+    payrolls.map((p) => String(p.id)),
+  );
+  return buildPayrollSummaryRows(payrolls, employees);
 };
 
 const buildEmployeeReport = async (
@@ -153,80 +92,41 @@ const buildEmployeeReport = async (
     getDocsFor("employees"),
     getDocsFor("names"),
   ]);
-  const nameById = new Map(names.map((name) => [name.id, name]));
-
-  return (employees as unknown as Employee[])
-    .filter((employee) => employee.companyId === companyId)
-    .map((employee) => ({
-      employeeId: employee.id,
-      name: composeName(nameById.get(employee.nameId)),
-      isActive: employee.isActive,
-      groupId: employee.groupId,
-      positionId: employee.positionId,
-      areaId: employee.areaId,
-      statusId: employee.statusId,
-    }));
+  return buildEmployeeReportRows(employees, names, companyId);
 };
 
 const buildPayrollChildReport = async (
   filters: ReportFilters,
   collectionName: string,
-  mapRow: (row: ReportRow) => ReportRow,
+  mapRows: (rows: ReportRow[]) => ReportRow[],
 ): Promise<ReportRow[]> => {
   const companyId = requireCompanyId(filters);
   const payrolls = await getCompanyPayrolls(companyId, filters);
   if (payrolls.length === 0) return [];
 
-  const payrollIds = new Set(payrolls.map((p) => p.id));
+  const payrollIds = new Set(payrolls.map((p) => String(p.id)));
   const rows = await fetchByIn(
     collectionName,
     "payrollId",
-    payrolls.map((p) => p.id),
+    payrolls.map((p) => String(p.id)),
   );
-
-  return rows
-    .filter((row) => payrollIds.has(String(row.payrollId)))
-    .map(mapRow);
+  return mapRows(
+    rows.filter((row) => payrollIds.has(String(row.payrollId))),
+  );
 };
 
 const buildAttendanceReport = async (
   filters: ReportFilters,
 ): Promise<ReportRow[]> => {
   const companyId = requireCompanyId(filters);
-  const employees = (await getDocsFor("employees")) as unknown as Employee[];
-  const companyEmployeeIds = new Set(
-    employees
-      .filter((employee) => employee.companyId === companyId)
-      .map((employee) => employee.id),
-  );
+  const employees = await getDocsFor("employees");
+  const companyEmployeeIds = getCompanyEmployeeIds(employees, companyId);
   const requested = filters.employeeIds?.length
     ? filters.employeeIds.filter((id) => companyEmployeeIds.has(id))
     : [...companyEmployeeIds];
 
   const records = await fetchByIn("dtr", "employeeId", requested);
-  return records
-    .filter((record) => companyEmployeeIds.has(String(record.employeeId)))
-    .filter((record) => matchesDateRange(record.date, filters))
-    .map((record) => ({
-      employeeId: record.employeeId,
-      date: record.date,
-      hoursWorked: record.hoursWorked,
-      overtimeHours: record.overtimeHours,
-      lateHours: record.lateHours,
-      absenceType: record.absenceType,
-      absenceReason: record.absenceReason,
-    }));
-};
-
-const projectFields = (rows: ReportRow[], fields?: string[]): ReportRow[] => {
-  if (!fields || fields.length === 0) return rows;
-  return rows.map((row) => {
-    const projected: ReportRow = {};
-    for (const field of fields) {
-      projected[field] = row[field];
-    }
-    return projected;
-  });
+  return buildAttendanceRows(records, companyEmployeeIds, filters);
 };
 
 /**
@@ -252,21 +152,18 @@ export const generateReportData = async (
       rows = await buildEmployeeReport(filters);
       break;
     case "earnings_breakdown":
-      rows = await buildPayrollChildReport(filters, "payroll_earnings", (row) => ({
-        payrollId: row.payrollId,
-        nameId: row.nameId,
-        earningId: row.earningId,
-        amount: row.amount,
-      }));
+      rows = await buildPayrollChildReport(
+        filters,
+        "payroll_earnings",
+        mapEarningRows,
+      );
       break;
     case "benefits":
-      rows = await buildPayrollChildReport(filters, "payroll_benefits", (row) => ({
-        payrollId: row.payrollId,
-        nameId: row.nameId,
-        benefitId: row.benefitId,
-        employeeShare: row.employeeShare,
-        employerShare: row.employerShare,
-      }));
+      rows = await buildPayrollChildReport(
+        filters,
+        "payroll_benefits",
+        mapBenefitRows,
+      );
       break;
     case "attendance":
       rows = await buildAttendanceReport(filters);

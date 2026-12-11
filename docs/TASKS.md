@@ -78,11 +78,17 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
     assert access: same-company payroll reads succeed and unassigned-company
     reads are denied. Rules suite: **16 passed**.
 
-- [ ] **Extract shared report-building logic**
-  - `apps/web/src/services/reportGenerator.ts` and
-    `functions/src/reportData.ts` implement the same row mapping for two data
-    access layers. Extract the shaping/projection into a shared package so the
-    report types cannot drift.
+- [x] **Extract shared report-building logic**
+  - Added `packages/report-core` (`@payroll/report-core`) with the pure row
+    shaping, filtering, name composition, field projection, and query chunking.
+  - Both `apps/web/src/services/reportGenerator.ts` and
+    `functions/src/reportData.ts` now contain only their data-access layer
+    (client vs Admin SDK) and shared tests still pass.
+  - Web resolves the package to TS source via a Vite alias/tsconfig path;
+    functions build `dist` first (`type-check`/`build` scripts).
+  - Follow-up: verify `firebase deploy --only functions` packages the workspace
+    dependency correctly (workspace symlinks can be dropped by the CLI); if so,
+    bundle the functions build with esbuild.
 
 - [x] **Add a Functions emulator integration test for the scheduler**
   - Added `functions/test/scheduledReports.emulator.test.ts`: seeds a due
