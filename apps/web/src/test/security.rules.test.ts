@@ -7,6 +7,10 @@ import {
 } from "@firebase/rules-unit-testing";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
+import {
+  buildClaims,
+  type RestrictionRecord,
+} from "../../../../functions/src/claimsBuilder";
 
 let testEnv: RulesTestEnvironment;
 
@@ -325,6 +329,92 @@ describeIfFirestoreEmulator("Firestore Security Rules", () => {
       // Try to update
       const doc = user.firestore().collection("system_audit").doc(logId);
       await expect(doc.update({ description: "Updated" })).rejects.toThrow();
+    });
+  });
+
+  describe("End-to-end claim provisioning", () => {
+    const seedUser = async (
+      context: Parameters<
+        Parameters<RulesTestEnvironment["withSecurityRulesDisabled"]>[0]
+      >[0],
+    ): Promise<ReturnType<typeof buildClaims>> => {
+      const firestore = context.firestore();
+      await firestore.collection("user_accounts").doc("e2e-user").set({
+        email: "e2e@example.com",
+        isActive: true,
+      });
+      await firestore
+        .collection("user_companies")
+        .doc("e2e-user_company1")
+        .set({ userId: "e2e-user", companyId: "company1", isPrimary: true });
+      await firestore
+        .collection("user_restrictions")
+        .doc("e2e-user_payroll_payroll")
+        .set({
+          userId: "e2e-user",
+          department: "payroll",
+          section: "payroll",
+          canView: true,
+          canAdd: true,
+          canEdit: true,
+          canDelete: false,
+        });
+
+      const [companies, restrictions] = await Promise.all([
+        firestore
+          .collection("user_companies")
+          .where("userId", "==", "e2e-user")
+          .get(),
+        firestore
+          .collection("user_restrictions")
+          .where("userId", "==", "e2e-user")
+          .get(),
+      ]);
+
+      return buildClaims(
+        companies.docs.map((doc) => ({
+          companyId: String(doc.data().companyId),
+        })),
+        restrictions.docs.map((doc) => doc.data() as RestrictionRecord),
+      );
+    };
+
+    it("derives claims from documents that the rules accept", async () => {
+      let claims: ReturnType<typeof buildClaims> | undefined;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        claims = await seedUser(context);
+        await context.firestore().collection("payroll").doc("e2e-payroll").set({
+          companyId: "company1",
+          name: "E2E payroll",
+          status: "draft",
+        });
+      });
+
+      expect(claims?.companyIds).toEqual(["company1"]);
+
+      const user = testEnv.authenticatedContext("e2e-user", claims);
+      const doc = user.firestore().collection("payroll").doc("e2e-payroll");
+      await expect(doc.get()).resolves.toBeDefined();
+    });
+
+    it("denies the derived claims for an unassigned company", async () => {
+      let claims: ReturnType<typeof buildClaims> | undefined;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        claims = await seedUser(context);
+        await context
+          .firestore()
+          .collection("payroll")
+          .doc("e2e-other-payroll")
+          .set({
+            companyId: "company2",
+            name: "Other company payroll",
+            status: "draft",
+          });
+      });
+
+      const user = testEnv.authenticatedContext("e2e-user", claims);
+      const doc = user.firestore().collection("payroll").doc("e2e-other-payroll");
+      await expect(doc.get()).rejects.toThrow();
     });
   });
 });

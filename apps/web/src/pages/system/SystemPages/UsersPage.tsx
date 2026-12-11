@@ -6,6 +6,7 @@ import {
   doc,
   getDocs,
   query,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -17,9 +18,11 @@ import { useToast } from "@/hooks/useToast";
 import { useTableSort } from "@/hooks/useTableSort";
 import { Plus, Upload } from "lucide-react";
 import type {
+  Company,
   Department,
   Section,
   UserAccount,
+  UserCompany,
   UserRestriction,
 } from "@/types";
 import { BulkActionBar } from "./BulkActionBar";
@@ -31,6 +34,7 @@ import type { CsvPreviewRow } from "./UserImportCard";
 
 interface UserWithRestrictions extends UserAccount {
   restrictions?: UserRestriction[];
+  companyIds?: string[];
   role?: string;
 }
 
@@ -52,6 +56,8 @@ export function UsersPage() {
     null,
   );
   const [restrictions, setRestrictions] = useState<UserRestriction[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [userCompanies, setUserCompanies] = useState<UserCompany[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkLoading, setBulkLoading] = useState(false);
   const [showImport, setShowImport] = useState(false);
@@ -67,10 +73,13 @@ export function UsersPage() {
 
   const fetchUsers = async () => {
     setLoading(true);
-    const [usersSnap, restrictionsSnap] = await Promise.all([
-      getDocs(collection(db, "user_accounts")),
-      getDocs(collection(db, "user_accounts_restrictions")),
-    ]);
+    const [usersSnap, restrictionsSnap, companiesSnap, userCompaniesSnap] =
+      await Promise.all([
+        getDocs(collection(db, "user_accounts")),
+        getDocs(collection(db, "user_restrictions")),
+        getDocs(collection(db, "companies")),
+        getDocs(collection(db, "user_companies")),
+      ]);
     const usersList = usersSnap.docs.map((d) => ({
       id: d.id,
       ...d.data(),
@@ -79,9 +88,20 @@ export function UsersPage() {
       id: d.id,
       ...d.data(),
     })) as UserRestriction[];
+    const userCompaniesList = userCompaniesSnap.docs.map((d) => ({
+      id: d.id,
+      ...d.data(),
+    })) as UserCompany[];
+    setCompanies(
+      companiesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as Company[],
+    );
+    setUserCompanies(userCompaniesList);
     const usersWithRestrictions = usersList.map((u) => ({
       ...u,
       restrictions: restrictionsList.filter((r) => r.userId === u.id),
+      companyIds: userCompaniesList
+        .filter((c) => c.userId === u.id)
+        .map((c) => c.companyId),
     }));
     setUsers(usersWithRestrictions);
     setLoading(false);
@@ -167,24 +187,34 @@ export function UsersPage() {
             ? "canEdit"
             : "canDelete";
 
+    const values: Record<string, boolean> = {
+      canView: existing?.canView ?? false,
+      canAdd: existing?.canAdd ?? false,
+      canEdit: existing?.canEdit ?? false,
+      canDelete: existing?.canDelete ?? false,
+    };
+    values[currentAction] = !values[currentAction];
+
+    // Deterministic ids keep setup, the UI, and the claim triggers consistent.
+    await setDoc(
+      doc(db, "user_restrictions", `${userId}_${department}_${section}`),
+      { userId, department, section, ...values },
+      { merge: true },
+    );
+    fetchUsers();
+  };
+
+  const toggleCompanyAssignment = async (userId: string, companyId: string) => {
+    const existing = userCompanies.find(
+      (c) => c.userId === userId && c.companyId === companyId,
+    );
     if (existing) {
-      const updated = {
-        ...existing,
-        [currentAction]: !existing[currentAction as keyof UserRestriction],
-      };
-      await updateDoc(
-        doc(db, "user_accounts_restrictions", existing.id),
-        updated,
-      );
+      await deleteDoc(doc(db, "user_companies", existing.id));
     } else {
-      await addDoc(collection(db, "user_accounts_restrictions"), {
+      await setDoc(doc(db, "user_companies", `${userId}_${companyId}`), {
         userId,
-        department,
-        section,
-        canView: action === "view",
-        canAdd: action === "add",
-        canEdit: action === "edit",
-        canDelete: action === "delete",
+        companyId,
+        isPrimary: false,
       });
     }
     fetchUsers();
@@ -193,10 +223,7 @@ export function UsersPage() {
   const startEditRestrictions = async (userId: string) => {
     setEditingRestrictions(userId);
     const snap = await getDocs(
-      query(
-        collection(db, "user_accounts_restrictions"),
-        where("userId", "==", userId),
-      ),
+      query(collection(db, "user_restrictions"), where("userId", "==", userId)),
     );
     setRestrictions(
       snap.docs.map((d) => ({ id: d.id, ...d.data() })) as UserRestriction[],
@@ -431,6 +458,7 @@ export function UsersPage() {
     return <div className="text-center py-12 text-gray-500">Access denied</div>;
 
   const selectedCount = selectedIds.size;
+  const editingUser = users.find((u) => u.id === editingRestrictions);
 
   return (
     <div className="space-y-6">
@@ -490,6 +518,9 @@ export function UsersPage() {
         <UserPermissionsCard
           editingRestrictions={editingRestrictions}
           restrictions={restrictions}
+          companies={companies.filter((company) => !company.isDeleted)}
+          assignedCompanyIds={editingUser?.companyIds ?? []}
+          onToggleCompany={toggleCompanyAssignment}
           onToggleRestriction={toggleRestriction}
           onClose={() => {
             setEditingRestrictions(null);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildClaims, canManageUsers } from "../src/claims";
+import { buildClaims, canManageUsers } from "../src/claimsBuilder";
 
 describe("buildClaims", () => {
   it("deduplicates company ids", () => {

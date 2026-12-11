@@ -4,9 +4,17 @@ import { Check, Save, X } from "lucide-react";
 import type { Department, Section, UserRestriction } from "@/types";
 import { DEPARTMENTS } from "./SystemPages.constants";
 
+interface CompanyOption {
+  id: string;
+  name: string;
+}
+
 interface UserPermissionsCardProps {
   editingRestrictions: string;
   restrictions: UserRestriction[];
+  companies: CompanyOption[];
+  assignedCompanyIds: string[];
+  onToggleCompany: (userId: string, companyId: string) => void;
   onToggleRestriction: (
     userId: string,
     department: Department,
@@ -19,6 +27,9 @@ interface UserPermissionsCardProps {
 export function UserPermissionsCard({
   editingRestrictions,
   restrictions,
+  companies,
+  assignedCompanyIds,
+  onToggleCompany,
   onToggleRestriction,
   onClose,
 }: UserPermissionsCardProps) {
@@ -26,13 +37,42 @@ export function UserPermissionsCard({
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle>Manage Permissions</CardTitle>
+          <CardTitle>Manage Access</CardTitle>
           <Button variant="ghost" size="sm" onClick={onClose}>
             <X className="w-4 h-4" />
           </Button>
         </div>
       </CardHeader>
       <CardContent>
+        <div className="mb-6">
+          <h3 className="text-sm font-semibold text-gray-700 mb-2">
+            Company access
+          </h3>
+          {companies.length === 0 ? (
+            <p className="text-sm text-gray-500">No companies available.</p>
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              {companies.map((company) => {
+                const checked = assignedCompanyIds.includes(company.id);
+                return (
+                  <label
+                    key={company.id}
+                    className="flex items-center gap-2 rounded border border-gray-200 px-3 py-2 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        onToggleCompany(editingRestrictions, company.id)
+                      }
+                    />
+                    {company.name}
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50">

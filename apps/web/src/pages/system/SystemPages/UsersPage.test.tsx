@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { UsersPage } from "./UsersPage";
 import { renderWithProviders } from "@/test/page-test-utils";
 import { addMockDocs, clearMockDocs } from "../../../__mocks__/firebase";
@@ -42,5 +42,29 @@ describe("UsersPage", () => {
     addMockDocs("user_accounts_restrictions", []);
     renderWithProviders(<UsersPage />);
     expect(screen.getByText(/loading/i)).toBeInTheDocument();
+  });
+
+  it("shows company assignments in the manage access panel", async () => {
+    addMockDocs("user_accounts", [
+      {
+        id: "u1",
+        username: "alice",
+        displayName: "Alice",
+        email: "alice@example.com",
+        isActive: true,
+      },
+    ]);
+    addMockDocs("user_restrictions", []);
+    addMockDocs("companies", [{ id: "c1", name: "Acme Corp", isActive: true }]);
+    addMockDocs("user_companies", [
+      { id: "u1_c1", userId: "u1", companyId: "c1", isPrimary: true },
+    ]);
+
+    renderWithProviders(<UsersPage />);
+
+    fireEvent.click(await screen.findByTitle("Manage Permissions"));
+
+    expect(await screen.findByText("Manage Access")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Acme Corp")).toBeChecked();
   });
 });

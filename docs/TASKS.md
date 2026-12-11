@@ -62,12 +62,21 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
   - Deployment notes: requires Blaze plan, `EMAIL_API_URL` env var, and the
     storage signBlob permission (falls back to a public-style URL).
 
-- [ ] **Add company/permission assignment UI**
-  - Users can be created, but nothing in `UsersPage` writes `user_companies`
-    or company assignments, so new users get empty claims and are denied.
-  - Do: add assignment controls that write `user_companies` (and keep the
-    existing permission editor writing restrictions), then rely on the claim
-    triggers to resync.
+- [x] **Add company/permission assignment UI**
+  - `UsersPage` now loads companies and `user_companies` and exposes a
+    "Company access" checkbox list in the Manage Access panel. Toggling writes
+    deterministic `user_companies/{userId}_{companyId}` docs, which the claim
+    triggers resync.
+  - Permission edits now write `user_restrictions` with deterministic ids
+    (the collection `AuthContext` actually reads), replacing the divergent
+    `user_accounts_restrictions` writes.
+  - Added a component test covering the panel and assignee checkbox.
+
+- [x] **Verify the document → claims → rules chain end to end**
+  - Added emulator tests that seed `user_accounts`, `user_companies`, and
+    `user_restrictions`, derive claims with the real `buildClaims`, and then
+    assert access: same-company payroll reads succeed and unassigned-company
+    reads are denied. Rules suite: **16 passed**.
 
 - [ ] **Extract shared report-building logic**
   - `apps/web/src/services/reportGenerator.ts` and
@@ -75,7 +84,7 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
     access layers. Extract the shaping/projection into a shared package so the
     report types cannot drift.
 
-- [ ] **Add a Functions emulator integration test**
+- [ ] **Add a Functions emulator integration test for the scheduler**
   - Function coverage is currently pure-logic only. Add an emulator-backed test
     that seeds a due schedule and asserts a `report_runs` success row and
     updated `nextRun`.
