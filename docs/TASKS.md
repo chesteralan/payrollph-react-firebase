@@ -84,10 +84,15 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
     access layers. Extract the shaping/projection into a shared package so the
     report types cannot drift.
 
-- [ ] **Add a Functions emulator integration test for the scheduler**
-  - Function coverage is currently pure-logic only. Add an emulator-backed test
-    that seeds a due schedule and asserts a `report_runs` success row and
-    updated `nextRun`.
+- [x] **Add a Functions emulator integration test for the scheduler**
+  - Added `functions/test/scheduledReports.emulator.test.ts`: seeds a due
+    schedule + payroll data, runs `runDueReports`, and asserts a success
+    `report_runs` row, uploaded `reports/` URL, and an advanced `nextRun`.
+  - Added `storage.rules` (report files + employee documents, deny by default)
+    so the Storage emulator starts, and wired it into `firebase.json` and the
+    production deploy.
+  - Verified 13/13 function tests with `--only firestore,storage`; CI now runs
+    this suite in the rules job.
 
 - [x] **Add missing Firebase deploy configuration**
   - [x] Added `firestore.indexes.json` (empty baseline) so the

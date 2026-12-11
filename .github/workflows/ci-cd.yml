@@ -120,6 +120,11 @@ jobs:
           npx --yes firebase-tools emulators:exec --only firestore --project demo-payroll \
             "yarn workspace payroll-web vitest run src/test/security.rules.test.ts"
 
+      - name: Run Functions emulator tests
+        run: |
+          npx --yes firebase-tools emulators:exec --only firestore,storage --project demo-payroll \
+            "yarn workspace payroll-functions test"
+
   functions:
     name: Cloud Functions
     runs-on: ubuntu-latest
@@ -281,7 +286,7 @@ jobs:
         run: yarn global add firebase-tools
 
       - name: Deploy to Firebase (Production)
-        run: firebase deploy --only hosting,firestore:rules --non-interactive --project ${{ secrets.FIREBASE_PRODUCTION_PROJECT }}
+        run: firebase deploy --only hosting,firestore:rules,storage --non-interactive --project ${{ secrets.FIREBASE_PRODUCTION_PROJECT }}
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
 
