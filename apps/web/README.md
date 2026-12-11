@@ -84,7 +84,7 @@ A full-featured payroll management application built with **React + Vite** (fron
 
 ```bash
 git clone <repo-url>
-cd payroll-web
+cd payroll-react-firebase
 yarn install
 ```
 
@@ -105,10 +105,13 @@ VITE_RECAPTCHA_SITE_KEY=your-recaptcha-key  # optional
 ### Development
 
 ```bash
-yarn dev          # Start dev server at localhost:5173
+yarn dev          # Start all workspaces (web app on localhost:5173)
 yarn lint         # Run ESLint
-yarn format       # Format with Prettier
+yarn type-check   # Run tsc --noEmit
 ```
+
+Run the commands from the repository root, or from `apps/web` for
+package-scoped scripts. `yarn format` runs Prettier.
 
 ### Testing
 
@@ -116,7 +119,7 @@ yarn format       # Format with Prettier
 yarn test         # Run tests in watch mode
 yarn test:run     # Run tests once
 yarn test:coverage # Run tests with coverage report
-yarn test:e2e     # Run Playwright E2E tests
+yarn playwright test # Run Playwright E2E tests
 ```
 
 ### Build & Deploy
@@ -130,7 +133,7 @@ yarn deploy:all         # Build + deploy everything (including Firestore rules)
 ## Project Structure
 
 ```
-payroll-web/
+apps/web/
 ├── e2e/                  # Playwright E2E tests
 ├── public/               # Static assets
 ├── src/

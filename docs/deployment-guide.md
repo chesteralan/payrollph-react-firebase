@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- Node.js 20+
-- npm
+- Node.js 24
+- yarn 1.22 (classic)
 - Firebase CLI (`npm install -g firebase-tools`)
 - Firebase project with Blaze plan (for Firestore backups, Cloud Functions)
 - Sentry account (optional, for error tracking)
@@ -14,37 +14,40 @@
 
 ```bash
 git clone <repository-url>
-cd payroll-react-firebase/payroll-web
+cd payroll-react-firebase
 ```
+
+The web app lives in `apps/web`; commands below run from `apps/web` unless noted.
 
 ### 2. Configure Environment Variables
 
 Copy the example env file and fill in your Firebase project values:
 
 ```bash
+cd apps/web
 cp .env.example .env
 ```
 
 Required variables:
 
-| Variable | Description |
-|---|---|
-| `VITE_FIREBASE_API_KEY` | Firebase Web API Key |
-| `VITE_FIREBASE_AUTH_DOMAIN` | `{project}.firebaseapp.com` |
-| `VITE_FIREBASE_PROJECT_ID` | Firebase project ID |
-| `VITE_FIREBASE_STORAGE_BUCKET` | `{project}.firebasestorage.app` |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | From Firebase Console |
-| `VITE_FIREBASE_APP_ID` | From Firebase Console |
+| Variable                            | Description                     |
+| ----------------------------------- | ------------------------------- |
+| `VITE_FIREBASE_API_KEY`             | Firebase Web API Key            |
+| `VITE_FIREBASE_AUTH_DOMAIN`         | `{project}.firebaseapp.com`     |
+| `VITE_FIREBASE_PROJECT_ID`          | Firebase project ID             |
+| `VITE_FIREBASE_STORAGE_BUCKET`      | `{project}.firebasestorage.app` |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | From Firebase Console           |
+| `VITE_FIREBASE_APP_ID`              | From Firebase Console           |
 
 Optional variables:
 
-| Variable | Description |
-|---|---|
-| `VITE_FIREBASE_MEASUREMENT_ID` | Google Analytics |
-| `VITE_RECAPTCHA_SITE_KEY` | reCAPTCHA v3 (App Check) |
-| `VITE_SENTRY_DSN` | Sentry Error Tracking |
-| `VITE_SENTRY_ENVIRONMENT` | `production` or `staging` |
-| `VITE_GA_MEASUREMENT_ID` | Google Analytics ID |
+| Variable                       | Description               |
+| ------------------------------ | ------------------------- |
+| `VITE_FIREBASE_MEASUREMENT_ID` | Google Analytics          |
+| `VITE_RECAPTCHA_SITE_KEY`      | reCAPTCHA v3 (App Check)  |
+| `VITE_SENTRY_DSN`              | Sentry Error Tracking     |
+| `VITE_SENTRY_ENVIRONMENT`      | `production` or `staging` |
+| `VITE_GA_MEASUREMENT_ID`       | Google Analytics ID       |
 
 ### 3. Install Dependencies
 
@@ -133,14 +136,14 @@ The project includes a GitHub Actions workflow (`.github/workflows/ci-cd.yml`) t
 
 ### Required GitHub Secrets
 
-| Secret | Description |
-|---|---|
-| `FIREBASE_PROJECT_ID` | Production project ID |
-| `FIREBASE_SERVICE_ACCOUNT` | Service account JSON for production |
-| `FIREBASE_STAGING_PROJECT_ID` | Staging project ID |
-| `FIREBASE_STAGING_SERVICE_ACCOUNT` | Service account JSON for staging |
-| `SENTRY_AUTH_TOKEN` | Sentry auth token (optional) |
-| `SENTRY_ORG` | Sentry organization (optional) |
+| Secret                             | Description                         |
+| ---------------------------------- | ----------------------------------- |
+| `FIREBASE_PROJECT_ID`              | Production project ID               |
+| `FIREBASE_SERVICE_ACCOUNT`         | Service account JSON for production |
+| `FIREBASE_STAGING_PROJECT_ID`      | Staging project ID                  |
+| `FIREBASE_STAGING_SERVICE_ACCOUNT` | Service account JSON for staging    |
+| `SENTRY_AUTH_TOKEN`                | Sentry auth token (optional)        |
+| `SENTRY_ORG`                       | Sentry organization (optional)      |
 
 ## Production Checklist
 
@@ -158,20 +161,26 @@ The project includes a GitHub Actions workflow (`.github/workflows/ci-cd.yml`) t
 ## Monitoring
 
 ### Firebase Console
+
 Monitor the app via the Firebase Console:
+
 - **Firestore**: Usage, queries, indexes
 - **Authentication**: User sign-in methods
 - **Hosting**: Bandwidth, requests
 - **Performance**: Web performance metrics
 
 ### Sentry
+
 Error tracking and performance monitoring:
+
 - View errors in the Sentry dashboard
 - Set up alert rules for critical errors
 - Use session replays for debugging user issues
 
 ### Custom Domain
+
 To use a custom domain:
+
 1. Go to Firebase Console > Hosting
 2. Click "Add custom domain"
 3. Follow DNS verification steps
@@ -180,15 +189,18 @@ To use a custom domain:
 ## Backup Strategy
 
 ### Automatic Backups (Firestore)
+
 ```bash
 firebase firestore:backups create
 # Or schedule via Google Cloud Scheduler
 ```
 
 ### Manual Backups
+
 Use the Database page in the app to trigger on-demand backups.
 
 ### Recovery
+
 1. Go to Firebase Console > Firestore > Backups
 2. Select the backup to restore
 3. Choose restore target (same or different database)
@@ -197,7 +209,9 @@ Use the Database page in the app to trigger on-demand backups.
 ## Security Configuration
 
 ### Firebase Security Rules
+
 Rules are deployed from `firestore.rules`. Key protections:
+
 - All reads require authentication
 - RBAC enforced at the document level
 - Payroll write protection (status-based)
@@ -205,6 +219,7 @@ Rules are deployed from `firestore.rules`. Key protections:
 - Rate limiting on authentication endpoints
 
 ### CORS Configuration
+
 If using Cloud Storage for document uploads, configure CORS:
 
 ```bash
@@ -212,4 +227,5 @@ gsutil cors set cors.json gs://{project}.firebasestorage.app
 ```
 
 ### Content Security Policy
+
 The production `firebase.json` includes strict CSP headers. Update `script-src` and `connect-src` as needed for third-party integrations.

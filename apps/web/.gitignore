@@ -36,5 +36,9 @@ coverage/
 .yarn/install-state.gz
 
 # Build artifacts
-tsconfig.tsbuildinfoapps/web/playwright-report/
-apps/web/test-results/
+tsconfig.tsbuildinfo
+
+# Local test/report artifacts
+playwright-report/
+test-results/
+test-output.log

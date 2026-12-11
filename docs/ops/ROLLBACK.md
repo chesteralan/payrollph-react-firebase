@@ -55,7 +55,7 @@ echo "🔄 Starting rollback..."
 git checkout HEAD~1
 
 # 2. Install deps
-cd payroll-web
+cd payroll-react-firebase
 yarn install --frozen-lockfile
 
 # 3. Build
@@ -103,7 +103,7 @@ jobs:
 
       - name: Build
         run: |
-          cd payroll-web
+          cd payroll-react-firebase
           yarn install --frozen-lockfile
           yarn build
         env:
@@ -113,7 +113,7 @@ jobs:
 
       - name: Deploy
         run: |
-          cd payroll-web
+          cd payroll-react-firebase
           firebase deploy --only hosting
 
       - name: Smoke Test

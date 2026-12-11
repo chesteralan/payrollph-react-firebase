@@ -35,3 +35,11 @@ coverage/
 
 # Build artifacts
 *.tsbuildinfo
+
+# Local test/report artifacts
+playwright-report/
+test-results/
+coverage/
+test-output.log
+coverage-output.log
+lint.txt
