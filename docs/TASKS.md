@@ -154,10 +154,11 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
 
 - [ ] **Reduce remaining oversized modules**
   - Done: `DatabasePage.tsx` 619 → 283 (`useDatabaseVerification`,
-    `useDatabaseCleanup`) and `HealthCheckPage.tsx` 563 → 222
-    (`useHealthCheck`).
+    `useDatabaseCleanup`), `HealthCheckPage.tsx` 563 → 222 (`useHealthCheck`),
+    `BenefitsUtilizationReportPage.tsx` 556 → 293
+    (`useBenefitsUtilizationReport`), `PayrollSummaryPage.tsx` 545 → 314
+    (`usePayrollSummaryReport`).
   - Remaining: `usePayrollDetail.ts` (801), `useDTRPage.ts` (637),
-    `BenefitsUtilizationReportPage.tsx` (556), `PayrollSummaryPage.tsx` (545),
     `UsersPage.tsx` (561). Extract query/formatting helpers and presentational
     sections; target <400 lines each.
 
