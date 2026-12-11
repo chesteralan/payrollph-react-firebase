@@ -2,7 +2,8 @@
   "name": "payrollph",
   "private": true,
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "functions"
   ],
   "scripts": {
     "dev": "turbo dev",
@@ -12,7 +13,10 @@
     "test:run": "turbo test:run",
     "type-check": "turbo type-check",
     "deploy": "turbo deploy --filter=payroll-web",
-    "deploy:all": "turbo deploy"
+    "deploy:all": "turbo deploy",
+    "functions:build": "yarn workspace payroll-functions build",
+    "functions:test": "yarn workspace payroll-functions test",
+    "deploy:functions": "yarn workspace payroll-functions deploy"
   },
   "devDependencies": {
     "turbo": "^2"

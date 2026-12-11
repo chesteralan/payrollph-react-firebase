@@ -40,22 +40,45 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
   - Rules tests run against the emulator: **14 passed** (added payroll,
     settings, and claim-fallback cases).
 
-- [ ] **Provision RBAC/company claims for users**
-  - The app never sets custom claims, and `UsersPage` creates `user_accounts`
-    docs without `companyIds`/`restrictions`, so after deploying the new rules
-    most users are denied until claims exist.
-  - Do: add an admin/Cloud Function that sets `companyIds` and `restrictions`
-    claims when a user or their assignments change, backfill existing users,
-    and document the rollout. Until then, the `user_accounts` fallback fields
-    must be written alongside user creation.
+- [x] **Provision RBAC/company claims for users**
+  - Added a `functions/` workspace with a `syncUserClaims` service that builds
+    `{ companyIds, restrictions, permissionsVersion }` from `user_companies`,
+    `user_restrictions`, and legacy `user_accounts_restrictions` documents.
+  - Firestore triggers resync claims when assignments/restrictions/account
+    docs change, and clear them when an account is deleted.
+  - Added an admin-only `backfillUserClaims` callable for existing accounts.
+  - Pure claim-building and admin-authorization logic covered by tests
+    (12 function tests passing).
+  - Follow-up: deploy functions and run the backfill; new users still need
+    company/permission assignments (no UI writes `user_companies` yet).
 
-- [ ] **Make scheduled reports actually run**
-  - `processDueReports()` is exported but never invoked: there is no
-    `functions/` directory, Cloud Function, or scheduler.
-  - [x] Export files are now uploaded to Firebase Storage and the real
-        download URL is recorded/emailed (was a browser-only blob URL).
-  - [ ] Add a deployable scheduler/Cloud Function (or a documented manual
-        admin trigger) and cover the end-to-end run with a test.
+- [x] **Make scheduled reports actually run**
+  - Added `processScheduledReports` (15-minute Cloud Scheduler trigger) that
+    runs `runDueReports()` server-side: generates rows, builds XLSX/CSV,
+    uploads to Storage, emails recipients, logs `report_runs`, and advances
+    `nextRun` with a pure, tested schedule calculator.
+  - [x] Export files are uploaded to Firebase Storage and the real download URL
+        is recorded/emailed (was a browser-only blob URL).
+  - Deployment notes: requires Blaze plan, `EMAIL_API_URL` env var, and the
+    storage signBlob permission (falls back to a public-style URL).
+
+- [ ] **Add company/permission assignment UI**
+  - Users can be created, but nothing in `UsersPage` writes `user_companies`
+    or company assignments, so new users get empty claims and are denied.
+  - Do: add assignment controls that write `user_companies` (and keep the
+    existing permission editor writing restrictions), then rely on the claim
+    triggers to resync.
+
+- [ ] **Extract shared report-building logic**
+  - `apps/web/src/services/reportGenerator.ts` and
+    `functions/src/reportData.ts` implement the same row mapping for two data
+    access layers. Extract the shaping/projection into a shared package so the
+    report types cannot drift.
+
+- [ ] **Add a Functions emulator integration test**
+  - Function coverage is currently pure-logic only. Add an emulator-backed test
+    that seeds a due schedule and asserts a `report_runs` success row and
+    updated `nextRun`.
 
 - [x] **Add missing Firebase deploy configuration**
   - [x] Added `firestore.indexes.json` (empty baseline) so the

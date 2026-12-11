@@ -47,7 +47,8 @@ payrollph-react-firebase/
 │   ├── firestore-structure.md
 │   ├── user-guide.md
 │   └── ...
-├── firebase.json               # Firebase hosting configuration
+├── functions/                  # Cloud Functions (claims sync, scheduled reports)
+├── firebase.json               # Firebase hosting/functions configuration
 ├── firestore.rules             # Firestore security rules
 └── turbo.json                  # Turborepo pipeline config
 ```

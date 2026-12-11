@@ -124,6 +124,18 @@ yarn deploy
 yarn deploy:all
 ```
 
+### Deploy Cloud Functions
+
+The functions live in `functions/` (claims sync + scheduled reports) and build
+automatically before deploy:
+
+```bash
+yarn deploy:functions                                  # all functions
+firebase deploy --only functions:processScheduledReports
+```
+
+Set `EMAIL_API_URL` for scheduled report delivery.
+
 ### Deploy to Staging
 
 ```bash

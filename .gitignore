@@ -46,3 +46,6 @@ lint.txt
 
 # Firebase project aliases (local/CI specific)
 .firebaserc
+
+# Functions build output
+functions/lib/

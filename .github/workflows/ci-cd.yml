@@ -120,6 +120,29 @@ jobs:
           npx --yes firebase-tools emulators:exec --only firestore --project demo-payroll \
             "yarn workspace payroll-web vitest run src/test/security.rules.test.ts"
 
+  functions:
+    name: Cloud Functions
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'yarn'
+          cache-dependency-path: yarn.lock
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Test functions
+        run: yarn workspace payroll-functions test
+
+      - name: Build functions
+        run: yarn workspace payroll-functions build
+
   coverage-check:
     name: Coverage Threshold Check
     runs-on: ubuntu-latest
