@@ -14,17 +14,6 @@ vi.mock("@/hooks/usePermissions", () => ({
   }),
 }));
 
-vi.mock("xlsx", () => ({
-  utils: {
-    book_new: vi.fn(() => ({})),
-    json_to_sheet: vi.fn(() => ({})),
-    book_append_sheet: vi.fn(),
-    decode_range: vi.fn(() => ({ s: { c: 0, r: 0 }, e: { c: 0, r: 0 } })),
-    encode_cell: vi.fn(() => "A1"),
-  },
-  writeFile: vi.fn(),
-}));
-
 describe("useEmployeeReport", () => {
   beforeEach(() => {
     vi.clearAllMocks();

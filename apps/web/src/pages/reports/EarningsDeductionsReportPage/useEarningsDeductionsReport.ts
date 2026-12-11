@@ -3,7 +3,7 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/config/firebase";
 import { useAuth } from "@/hooks/useAuth";
 import { usePermissions } from "@/hooks/usePermissions";
-import ExcelJS from "exceljs";
+import { loadExcelJS } from "@/utils/lazyExcel";
 import { downloadBlob } from "@/utils/exportUtils";
 import type {
   Payroll,
@@ -403,6 +403,7 @@ export function useEarningsDeductionsReport() {
   );
 
   const handleExportXLS = async () => {
+    const ExcelJS = await loadExcelJS();
     const workbook = new ExcelJS.Workbook();
 
     // Summary sheet

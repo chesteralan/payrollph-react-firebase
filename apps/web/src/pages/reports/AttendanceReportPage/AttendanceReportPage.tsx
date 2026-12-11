@@ -6,7 +6,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { FileSpreadsheet, Printer } from "lucide-react";
-import ExcelJS from "exceljs";
+import { loadExcelJS } from "@/utils/lazyExcel";
 import { downloadBlob } from "@/utils/exportUtils";
 
 import type {
@@ -191,6 +191,7 @@ export function AttendanceReportPage() {
   };
 
   const handleExportXLS = async () => {
+    const ExcelJS = await loadExcelJS();
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Attendance Report");
 

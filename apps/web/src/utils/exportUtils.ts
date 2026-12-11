@@ -1,4 +1,4 @@
-import ExcelJS from "exceljs";
+import { loadExcelJS } from "@/utils/lazyExcel";
 
 interface ExportColumn {
   header: string;
@@ -36,6 +36,7 @@ export async function exportToXLS<T extends Record<string, unknown>>(
   data: T[],
   options: ExportOptions,
 ): Promise<void> {
+  const ExcelJS = await loadExcelJS();
   const workbook = new ExcelJS.Workbook();
   const sheetName = (options.sheetName || "Data").slice(0, 31);
   const sheet = workbook.addWorksheet(sheetName);

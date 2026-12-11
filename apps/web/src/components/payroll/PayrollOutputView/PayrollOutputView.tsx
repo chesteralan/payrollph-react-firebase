@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
-import ExcelJS from "exceljs";
+import type { Border, Borders } from "exceljs";
+import { loadExcelJS } from "@/utils/lazyExcel";
 import { Button } from "@/components/ui/Button";
 import { Download, FileSpreadsheet, Printer } from "lucide-react";
 
@@ -203,6 +204,7 @@ export function PayrollOutputView({
   };
 
   const handleExportXLS = async () => {
+    const ExcelJS = await loadExcelJS();
     const workbook = new ExcelJS.Workbook();
     const ws = workbook.addWorksheet("Payroll Register");
 
@@ -249,11 +251,11 @@ export function PayrollOutputView({
 
     ws.views = [{ state: "frozen", ySplit: 1 }];
 
-    const borderStyle: Partial<ExcelJS.Border> = {
+    const borderStyle: Partial<Border> = {
       style: "thin",
       color: { argb: "FF000000" },
     };
-    const thinBorders: ExcelJS.Borders = {
+    const thinBorders: Borders = {
       top: borderStyle,
       bottom: borderStyle,
       left: borderStyle,

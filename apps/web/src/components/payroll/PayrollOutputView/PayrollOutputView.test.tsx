@@ -3,16 +3,6 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { PayrollOutputView } from "./PayrollOutputView";
 import type { PayrollOutputViewProps } from "./PayrollOutputView.types";
 
-vi.mock("xlsx", () => ({
-  utils: {
-    book_new: vi.fn(() => ({})),
-    json_to_sheet: vi.fn(() => ({})),
-    book_append_sheet: vi.fn(),
-    encode_cell: vi.fn(() => ""),
-    writeFile: vi.fn(),
-  },
-}));
-
 vi.mock("lucide-react", () => ({
   Printer: () => <svg data-testid="icon-printer" />,
   FileSpreadsheet: () => <svg data-testid="icon-spreadsheet" />,

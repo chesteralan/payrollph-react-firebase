@@ -58,39 +58,11 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
-      - name: Run unit tests with coverage (shard ${{ matrix.shard }} of 3)
+      - name: Run unit tests (shard ${{ matrix.shard }} of 3)
         working-directory: apps/web
-        run: yarn test:coverage --reporter=verbose
+        run: yarn test:run --reporter=verbose --shard=${{ matrix.shard }}/3
         env:
           VITEST_SEGFAULT_RETRY: 3
-
-      - name: Upload coverage reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-report-${{ matrix.shard }}
-          path: apps/web/coverage/
-
-  unit-tests-fast:
-    name: Tests (Fast)
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'yarn'
-          cache-dependency-path: yarn.lock
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-
-      - name: Run unit tests
-        working-directory: apps/web
-        run: yarn test:run --reporter=verbose
 
   firestore-rules:
     name: Firestore Rules Tests
@@ -156,11 +128,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Download coverage reports
-        uses: actions/download-artifact@v8
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
         with:
-          pattern: coverage-report-*
-          path: apps/web/coverage/
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'yarn'
+          cache-dependency-path: yarn.lock
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
 
       - name: Check coverage thresholds
         working-directory: apps/web
@@ -169,7 +145,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [lint-typecheck, unit-tests-fast]
+    needs: [lint-typecheck, unit-tests]
 
     steps:
       - uses: actions/checkout@v6
@@ -352,43 +328,3 @@ jobs:
         with:
           name: playwright-snapshots-${{ matrix.project }}
           path: apps/web/e2e/snapshots/
-
-  test-performance-regression:
-    name: Test Performance Tracking
-    runs-on: ubuntu-latest
-    needs: [unit-tests]
-    if: always()
-
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'yarn'
-          cache-dependency-path: yarn.lock
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
-
-      - name: Run tests with timing
-        working-directory: apps/web
-        run: |
-          START_TIME=$(date +%s)
-          echo "Test run started at: $(date)"
-          yarn test:run --reporter=verbose 2>&1 | tee test-output.log
-          END_TIME=$(date +%s)
-          DURATION=$((END_TIME - START_TIME))
-          echo "TEST_DURATION=$DURATION" >> $GITHUB_ENV
-          echo "Total test duration: ${DURATION}s"
-          # Extract test counts
-          grep -E '(Tests|Test Files)' test-output.log | tail -5
-
-      - name: Report test duration
-        run: |
-          echo "### Test Run Duration: ${{ env.TEST_DURATION }}s" >> $GITHUB_STEP_SUMMARY
-          echo "Test suite completed in ${{ env.TEST_DURATION }} seconds" >> $GITHUB_STEP_SUMMARY
-          if [ "${{ env.TEST_DURATION }}" -gt 300 ]; then
-            echo "⚠️ **Regression detected:** Test suite took over 5 minutes" >> $GITHUB_STEP_SUMMARY
-          fi

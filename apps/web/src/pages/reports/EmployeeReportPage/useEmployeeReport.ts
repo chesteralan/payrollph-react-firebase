@@ -3,7 +3,7 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/config/firebase";
 import { useAuth } from "@/hooks/useAuth";
 import { usePermissions } from "@/hooks/usePermissions";
-import ExcelJS from "exceljs";
+import { loadExcelJS } from "@/utils/lazyExcel";
 import { downloadBlob } from "@/utils/exportUtils";
 import type {
   Employee,
@@ -229,6 +229,7 @@ export function useEmployeeReport() {
   };
 
   const handleExportXLS = async () => {
+    const ExcelJS = await loadExcelJS();
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Employee Master List");
 

@@ -1,469 +1,80 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { useNavigate } from "react-router-dom";
 import {
-  addDoc,
-  collection,
-  doc,
-  getDocs,
-  query,
-  serverTimestamp,
-  updateDoc,
-  where,
-  writeBatch,
-} from "firebase/firestore";
-import { db } from "@/config/firebase";
-import { useAuth } from "@/hooks/useAuth";
-import { usePermissions } from "@/hooks/usePermissions";
-import { useToast } from "@/hooks/useToast";
-import { useTableSort } from "@/hooks/useTableSort";
+  CheckSquare,
+  ChevronDown,
+  ChevronsUpDown,
+  ChevronUp,
+  Plus,
+  Search,
+  Square,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Sheet } from "@/components/ui/Sheet";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { Pagination } from "@/components/ui/Pagination";
-import {
-  CheckSquare,
-  ChevronDown,
-  ChevronsUpDown,
-  ChevronUp,
-  Edit,
-  Eye,
-  Plus,
-  Search,
-  Square,
-  Trash2,
-  UserCheck,
-  UserX,
-  X,
-} from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { TableSkeleton } from "@/components/ui/Skeleton";
-import type { Employee, EmployeeGroup } from "@/types";
-import type { NameRecord } from "@/pages/lists/NamesListPage/NamesListPage.types";
-
-interface EmployeeRowProps {
-  emp: Employee & { name?: string };
-  isSelected: boolean;
-  onToggleSelect: (id: string) => void;
-  onToggleStatus: (employee: Employee) => void;
-  onEdit: (employee: Employee) => void;
-  onDelete: (id: string, code: string) => void;
-  onView: (id: string) => void;
-  canEditEmployee: boolean;
-  canDeleteEmployee: boolean;
-}
-
-const EmployeeRow = React.memo(function EmployeeRow({
-  emp,
-  isSelected,
-  onToggleSelect,
-  onToggleStatus,
-  onEdit,
-  onDelete,
-  onView,
-  canEditEmployee,
-  canDeleteEmployee,
-}: EmployeeRowProps) {
-  return (
-    <tr className={isSelected ? "bg-blue-50" : "hover:bg-gray-50"}>
-      <td className="px-4">
-        <button
-          onClick={() => onToggleSelect(emp.id)}
-          className="text-gray-500 hover:text-gray-700"
-        >
-          {isSelected ? (
-            <CheckSquare className="w-4 h-4 text-blue-600" />
-          ) : (
-            <Square className="w-4 h-4" />
-          )}
-        </button>
-      </td>
-      <td className="px-6 py-4">
-        <div className="text-sm font-medium text-gray-900">
-          {emp.employeeCode}
-        </div>
-        {emp.name && <div className="text-xs text-gray-500">{emp.name}</div>}
-      </td>
-      <td className="px-6 py-4">
-        <button
-          onClick={() => onToggleStatus(emp)}
-          className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full transition-colors ${
-            emp.isActive
-              ? "bg-green-100 text-green-800 hover:bg-green-200"
-              : "bg-gray-100 text-gray-800 hover:bg-gray-200"
-          }`}
-        >
-          {emp.isActive ? (
-            <UserCheck className="w-3 h-3" />
-          ) : (
-            <UserX className="w-3 h-3" />
-          )}
-          {emp.isActive ? "Active" : "Inactive"}
-        </button>
-      </td>
-      <td className="px-6 py-4 text-sm text-gray-500">
-        {emp.hireDate ? new Date(emp.hireDate).toLocaleDateString() : "-"}
-      </td>
-      <td className="px-6 py-4 text-right">
-        <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => onView(emp.id)}>
-            <Eye className="w-4 h-4" />
-          </Button>
-          {canEditEmployee && (
-            <Button variant="ghost" size="sm" onClick={() => onEdit(emp)}>
-              <Edit className="w-4 h-4" />
-            </Button>
-          )}
-          {canDeleteEmployee && (
-            <ConfirmDialog
-              title="Archive Employee"
-              message={`Archive ${emp.employeeCode}? It can be restored from Trash.`}
-              confirmText="Archive"
-              variant="danger"
-              onConfirm={() => onDelete(emp.id, emp.employeeCode)}
-            >
-              {(open) => (
-                <Button variant="ghost" size="sm" onClick={open}>
-                  <Trash2 className="w-4 h-4" />
-                </Button>
-              )}
-            </ConfirmDialog>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
-});
+import { EmployeeRow } from "./EmployeeRow";
+import { EMPLOYEE_FORM_EMPTY, useEmployeesPage } from "./useEmployeesPage";
 
 export function EmployeesPage() {
-  const { currentCompanyId } = useAuth();
-  const { canView, canAdd, canEdit, canDelete } = usePermissions();
-  const navigate = useNavigate();
-  const { addToast } = useToast();
-  const [employees, setEmployees] = useState<(Employee & { name?: string })[]>(
-    [],
-  );
-  const [groups, setGroups] = useState<EmployeeGroup[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({
-    employeeCode: "",
-    nameId: "",
-    groupId: "",
-    positionId: "",
-    areaId: "",
-    statusId: "",
-    hireDate: "",
-  });
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<
-    "all" | "active" | "inactive"
-  >("all");
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 25;
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [showBulkStatus, setShowBulkStatus] = useState(false);
-  const [bulkStatusLoading, setBulkStatusLoading] = useState(false);
-  const [bulkStatusValue, setBulkStatusValue] = useState<
-    "active" | "inactive" | "terminated"
-  >("active");
-  const [names, setNames] = useState<NameRecord[]>([]);
-  const [nameSearchQuery, setNameSearchQuery] = useState("");
-  const [showNameDropdown, setShowNameDropdown] = useState(false);
-  const [selectedName, setSelectedName] = useState<NameRecord | null>(null);
-  const nameDropdownRef = useRef<HTMLDivElement>(null);
-
-  const fetchGroups = useCallback(async () => {
-    const snap = await getDocs(query(collection(db, "groups")));
-    setGroups(
-      snap.docs.map((d) => ({ id: d.id, ...d.data() })) as EmployeeGroup[],
-    );
-  }, []);
-
-  const fetchNames = useCallback(async () => {
-    const snap = await getDocs(collection(db, "names"));
-    setNames(snap.docs.map((d) => ({ id: d.id, ...d.data() })) as NameRecord[]);
-  }, []);
-
-  const fetchEmployees = useCallback(async () => {
-    if (!currentCompanyId) return;
-    setLoading(true);
-    const snap = await getDocs(
-      query(
-        collection(db, "employees"),
-        where("companyId", "==", currentCompanyId),
-      ),
-    );
-
-    const all = snap.docs.map((d) => ({
-      id: d.id,
-      ...d.data(),
-    })) as (Employee & { name?: string; deletedAt?: unknown })[];
-    setEmployees(all.filter((e) => !e.deletedAt));
-    setLoading(false);
-  }, [currentCompanyId]);
-
-  useEffect(() => {
-    if (currentCompanyId) {
-      fetchEmployees();
-      fetchGroups();
-      fetchNames();
-    }
-  }, [currentCompanyId, fetchEmployees, fetchGroups, fetchNames]);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        nameDropdownRef.current &&
-        !nameDropdownRef.current.contains(event.target as Node)
-      ) {
-        setShowNameDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentCompanyId) return;
-
-    const data = {
-      ...formData,
-      companyId: currentCompanyId,
-      isActive: true,
-      updatedAt: new Date(),
-    };
-
-    if (editingId) {
-      await updateDoc(doc(db, "employees", editingId), data);
-      addToast({
-        type: "success",
-        title: "Employee updated",
-        message: `${formData.employeeCode} has been updated`,
-      });
-    } else {
-      await addDoc(collection(db, "employees"), {
-        ...data,
-        createdAt: new Date(),
-      });
-      addToast({
-        type: "success",
-        title: "Employee created",
-        message: `${formData.employeeCode} has been added`,
-      });
-    }
-
-    setShowForm(false);
-    setEditingId(null);
-    setFormData({
-      employeeCode: "",
-      nameId: "",
-      groupId: "",
-      positionId: "",
-      areaId: "",
-      statusId: "",
-      hireDate: "",
-    });
-    fetchEmployees();
-  };
-
-  const handleEdit = (employee: Employee) => {
-    setEditingId(employee.id);
-    setFormData({
-      employeeCode: employee.employeeCode,
-      nameId: employee.nameId,
-      groupId: employee.groupId || "",
-      positionId: employee.positionId || "",
-      areaId: employee.areaId || "",
-      statusId: employee.statusId || "",
-      hireDate: employee.hireDate
-        ? new Date(employee.hireDate).toISOString().split("T")[0] || ""
-        : "",
-    });
-    const nameRecord = names.find((n) => n.id === employee.nameId);
-    setSelectedName(nameRecord || null);
-    setNameSearchQuery("");
-    setShowForm(true);
-  };
-
-  const handleDelete = async (id: string, code: string) => {
-    await updateDoc(doc(db, "employees", id), {
-      deletedAt: serverTimestamp(),
-      isActive: false,
-      updatedAt: new Date(),
-    });
-    addToast({
-      type: "success",
-      title: "Employee archived",
-      message: `${code} has been moved to trash`,
-    });
-    fetchEmployees();
-  };
-
-  const handleToggleStatus = async (employee: Employee) => {
-    const newStatus = !employee.isActive;
-    await updateDoc(doc(db, "employees", employee.id), {
-      isActive: newStatus,
-      updatedAt: new Date(),
-    });
-    addToast({
-      type: "info",
-      title: "Status updated",
-      message: `${employee.employeeCode} is now ${newStatus ? "active" : "inactive"}`,
-    });
-    fetchEmployees();
-  };
-
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const toggleSelectAll = () => {
-    setSelectedIds((prev) =>
-      prev.size === sortedEmployees.length
-        ? new Set()
-        : new Set(sortedEmployees.map((e) => e.id)),
-    );
-  };
-
-  const clearSelection = () => setSelectedIds(new Set());
-
-  const handleBulkStatusUpdate = async () => {
-    setBulkStatusLoading(true);
-    try {
-      const batch = writeBatch(db);
-      selectedIds.forEach((id) => {
-        batch.update(doc(db, "employees", id), {
-          isActive: bulkStatusValue === "active",
-          updatedAt: new Date(),
-        });
-      });
-      await batch.commit();
-      addToast({
-        type: "success",
-        title: `Updated ${selectedIds.size} employee(s) to ${bulkStatusValue}`,
-      });
-      setShowBulkStatus(false);
-      clearSelection();
-      fetchEmployees();
-    } catch {
-      addToast({ type: "error", title: "Bulk status update failed" });
-    }
-    setBulkStatusLoading(false);
-  };
-
-  const handleBulkDelete = async () => {
-    try {
-      const batch = writeBatch(db);
-      selectedIds.forEach((id) =>
-        batch.update(doc(db, "employees", id), {
-          deletedAt: serverTimestamp(),
-          isActive: false,
-          updatedAt: new Date(),
-        }),
-      );
-      await batch.commit();
-      addToast({
-        type: "success",
-        title: `Archived ${selectedIds.size} employee(s)`,
-      });
-      clearSelection();
-      fetchEmployees();
-    } catch {
-      addToast({ type: "error", title: "Bulk archive failed" });
-    }
-  };
-
-  const filteredEmployees = useMemo(() => {
-    return employees.filter((emp) => {
-      const matchesSearch =
-        searchQuery === "" ||
-        emp.employeeCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        emp.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        emp.nameId?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        groups
-          .find((g) => g.id === emp.groupId)
-          ?.name.toLowerCase()
-          .includes(searchQuery.toLowerCase());
-
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "active" && emp.isActive) ||
-        (statusFilter === "inactive" && !emp.isActive);
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [employees, searchQuery, statusFilter, groups]);
-
-  const filteredNames = useMemo(() => {
-    if (nameSearchQuery === "") return names.slice(0, 20);
-    const q = nameSearchQuery.toLowerCase();
-    return names
-      .filter(
-        (n) =>
-          n.firstName.toLowerCase().includes(q) ||
-          n.lastName.toLowerCase().includes(q) ||
-          (n.middleName || "").toLowerCase().includes(q),
-      )
-      .slice(0, 20);
-  }, [names, nameSearchQuery]);
-
-  const handleSelectName = (name: NameRecord) => {
-    setSelectedName(name);
-    setFormData({ ...formData, nameId: name.id });
-    setNameSearchQuery("");
-    setShowNameDropdown(false);
-  };
-
-  const handleClearName = () => {
-    setSelectedName(null);
-    setFormData({ ...formData, nameId: "" });
-  };
-
   const {
-    items: sortedEmployees,
+    canView,
+    canAdd,
+    canEdit,
+    canDelete,
+    navigate,
+    loading,
+    showForm,
+    setShowForm,
+    editingId,
+    setEditingId,
+    formData,
+    setFormData,
+    searchQuery,
+    setSearchQuery,
+    statusFilter,
+    setStatusFilter,
+    currentPage,
+    setCurrentPage,
+    itemsPerPage,
+    selectedIds,
+    showBulkStatus,
+    setShowBulkStatus,
+    bulkStatusLoading,
+    bulkStatusValue,
+    setBulkStatusValue,
+    nameSearchQuery,
+    setNameSearchQuery,
+    showNameDropdown,
+    setShowNameDropdown,
+    selectedName,
+    nameDropdownRef,
+    handleSubmit,
+    handleEdit,
+    handleDelete,
+    handleToggleStatus,
+    toggleSelect,
+    toggleSelectAll,
+    clearSelection,
+    handleBulkStatusUpdate,
+    handleBulkDelete,
+    filteredNames,
+    handleSelectName,
+    handleClearName,
+    sortedEmployees,
     handleSort,
     sortConfig,
-  } = useTableSort(
-    filteredEmployees.map((emp) => ({
-      ...emp,
-      sortName: emp.name || emp.nameId || "",
-    })),
-    "employeeCode",
-  );
-
-  const totalPages = Math.ceil(sortedEmployees.length / itemsPerPage);
-  const paginatedEmployees = sortedEmployees.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
-  );
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter]);
+    totalPages,
+    paginatedEmployees,
+    selectedCount,
+  } = useEmployeesPage();
 
   if (!canView("employees", "employees")) {
     return <div className="text-center py-12 text-gray-500">Access denied</div>;
   }
-
-  const selectedCount = selectedIds.size;
 
   return (
     <div className="space-y-6">
@@ -473,16 +84,7 @@ export function EmployeesPage() {
           <Button
             onClick={() => {
               setEditingId(null);
-              setFormData({
-                employeeCode: "",
-                nameId: "",
-                groupId: "",
-                positionId: "",
-                areaId: "",
-                statusId: "",
-                hireDate: "",
-              });
-              setSelectedName(null);
+              setFormData(EMPLOYEE_FORM_EMPTY);
               setNameSearchQuery("");
               setShowForm(true);
             }}

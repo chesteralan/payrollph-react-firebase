@@ -6,7 +6,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Download, FileSpreadsheet } from "lucide-react";
-import ExcelJS from "exceljs";
+import { loadExcelJS } from "@/utils/lazyExcel";
 import { downloadBlob } from "@/utils/exportUtils";
 import type {
   BenefitItem,
@@ -189,6 +189,7 @@ export function BenefitsUtilizationReportPage() {
   );
 
   const handleExportXLS = async () => {
+    const ExcelJS = await loadExcelJS();
     const workbook = new ExcelJS.Workbook();
 
     const summarySheet = workbook.addWorksheet("Summary");
