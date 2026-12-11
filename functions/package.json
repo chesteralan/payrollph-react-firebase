@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "yarn workspace @payroll/report-core build && tsc",
+    "build": "yarn workspace @payroll/report-core build && tsc --noEmit && node scripts/build.cjs",
     "type-check": "yarn workspace @payroll/report-core build && tsc --noEmit",
     "test": "vitest run",
     "deploy": "firebase deploy --only functions"
@@ -15,12 +15,13 @@
   "dependencies": {
     "exceljs": "^4.4.0",
     "firebase-admin": "^13.0.0",
-    "firebase-functions": "^6.0.0",
-    "@payroll/report-core": "*"
+    "firebase-functions": "^6.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",
     "typescript": "~6.0.2",
-    "vitest": "^5.0.1"
+    "vitest": "^5.0.1",
+    "@payroll/report-core": "*",
+    "esbuild": "^0.25.0"
   }
 }

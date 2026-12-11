@@ -6,6 +6,8 @@
 - yarn 1.22 (classic)
 - Firebase CLI (`npm install -g firebase-tools`)
 - Firebase project with Blaze plan (for Firestore backups, Cloud Functions)
+- Firebase Storage enabled in the console (required for `storage:rules` and
+  report exports)
 - Sentry account (optional, for error tracking)
 
 ## Environment Setup

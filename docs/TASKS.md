@@ -86,9 +86,24 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
     (client vs Admin SDK) and shared tests still pass.
   - Web resolves the package to TS source via a Vite alias/tsconfig path;
     functions build `dist` first (`type-check`/`build` scripts).
-  - Follow-up: verify `firebase deploy --only functions` packages the workspace
-    dependency correctly (workspace symlinks can be dropped by the CLI); if so,
-    bundle the functions build with esbuild.
+  - Functions are now bundled with esbuild, so `@payroll/report-core` is inlined
+    and cannot be dropped by Firebase's packaging step.
+
+- [x] **Deploy dry-run validation**
+  - `firebase deploy --only firestore:rules,functions --dry-run` against
+    `payrollph-react-firebase`: rules compile successfully, functions predeploy
+    build runs, then the CLI stops because the project is on the Spark plan.
+  - Storage deploy additionally reports that Firebase Storage is not set up on
+    the project.
+  - Blocked by project setup rather than repository configuration.
+
+- [ ] **Enable deployment prerequisites in the target project**
+  - Upgrade `payrollph-react-firebase` (or a dedicated staging project) to the
+    Blaze plan.
+  - Initialize Firebase Storage in the console, then re-run
+    `firebase deploy --only firestore:rules,storage,functions --dry-run` to
+    confirm functions packaging and storage rules.
+  - Create `.firebaserc` from `.firebaserc.example` for the chosen project.
 
 - [x] **Add a Functions emulator integration test for the scheduler**
   - Added `functions/test/scheduledReports.emulator.test.ts`: seeds a due
