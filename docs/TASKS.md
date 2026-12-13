@@ -152,16 +152,16 @@ Verification baseline at audit time: `tsc --noEmit` clean, ESLint clean,
   - `EmployeesPage.tsx` is now 422 lines of render/layout (next step: extract
     the form sheet to get under 300).
 
-- [ ] **Reduce remaining oversized modules**
-  - Done: `DatabasePage.tsx` 619 → 283 (`useDatabaseVerification`,
-    `useDatabaseCleanup`), `HealthCheckPage.tsx` 563 → 222 (`useHealthCheck`),
-    `BenefitsUtilizationReportPage.tsx` 556 → 293
+- [x] **Reduce remaining oversized modules**
+  - `DatabasePage.tsx` 619 → 283 (`useDatabaseVerification`,
+    `useDatabaseCleanup`), `HealthCheckPage.tsx` 563 → 222 (`useHealthCheck`).
+  - `BenefitsUtilizationReportPage.tsx` 556 → 293
     (`useBenefitsUtilizationReport`), `PayrollSummaryPage.tsx` 545 → 314
     (`usePayrollSummaryReport`).
-  - Done: `UsersPage.tsx` 561 → 165 (`useUsersPage`,
-    `useUserCsvImport`).
-  - Done: `useDTRPage.ts` 637 → 495 (`useDTRImportExport`).
-  - Remaining: `usePayrollDetail.ts` (801).
+  - `UsersPage.tsx` 561 → 165 (`useUsersPage`, `useUserCsvImport`).
+  - `useDTRPage.ts` 637 → 495 (`useDTRImportExport`).
+  - `usePayrollDetail.ts` 801 → 374 (`payrollDetailLoader`,
+    `savePayrollStage`, `payrollValidation`).
 
 - [x] **Fix ineffective test mocks**
   - Removed the inert `vi.mock("xlsx", ...)` blocks from the three tests; the
